@@ -1,3 +1,10 @@
+
+function formatTanggalSekarangIndo() {
+  const d = new Date();
+  const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 /* ==========================================================================
    SISTEM INFORMASI PENILAIAN KINERJA KARYAWAN PT ISS INDONESIA
    AREA PENEMPATAN: PEMDA KOTA TANGERANG SELATAN
@@ -2638,6 +2645,9 @@ function renderSidebar(role) {
       <li class="sidebar-item ${db.activeTab === 'spv-finalisasi' ? 'active' : ''}" onclick="switchTab('spv-finalisasi')">
         <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Finalisasi</span>
       </li>
+      <li class="sidebar-item ${db.activeTab === 'admin-periode' ? 'active' : ''}" onclick="switchTab('admin-periode')">
+        <span class="item-icon">${NAV_ICONS.periode}</span> <span>Periode Penilaian</span>
+      </li>
       <li class="sidebar-item ${db.activeTab === 'laporan' ? 'active' : ''}" onclick="switchTab('laporan')">
         <span class="item-icon">${NAV_ICONS.laporan}</span> <span>Rekap Nilai Karyawan</span>
       </li>
@@ -3779,6 +3789,7 @@ function finalisasiSatuPenilaian(id) {
 function renderLaporanView(db) {
   const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
   const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10', tglSelesai: '2026-10-31' };
+  const tglCetakSekarang = formatTanggalSekarangIndo();
 
   return `
     <div class="page-header no-print">
@@ -3786,7 +3797,7 @@ function renderLaporanView(db) {
         <h2>Rekapitulasi &amp; Cetak Laporan Kinerja</h2>
         <p>Laporan Resmi Evaluasi Kinerja Cleaning Service PT ISS Indonesia Area PEMDA Tangerang Selatan</p>
       </div>
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 8px; background: white; padding: 6px 14px; border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
           <span style="font-size: 0.85rem; font-weight: 600; color: var(--iss-navy);">Pilih Periode Laporan:</span>
           <select id="laporan-select-periode" class="form-input" style="padding: 4px 10px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; font-weight: 600; color: var(--iss-navy);" onchange="handleSelectPeriodeLaporan(this.value)">
@@ -3797,40 +3808,73 @@ function renderLaporanView(db) {
             `).join('')}
           </select>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="window.print()" style="display: inline-flex; align-items: center; gap: 6px;">
+        <button class="btn btn-primary btn-sm" onclick="cetakLaporanPdf()" style="display: inline-flex; align-items: center; gap: 6px;" title="Cetak atau Simpan PDF Resmi (Landscape)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-          Cetak / Ekspor PDF Resmi
+          Cetak / PDF
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="eksporLaporanExcel()" style="color:#15803d; border-color:#86efac; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Spreadsheet Excel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+          Excel (.xls)
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="eksporLaporanWord()" style="color:#1d4ed8; border-color:#93c5fd; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Dokumen Word">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          Dokumen (.doc)
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="eksporLaporanGambar()" style="color:#7c3aed; border-color:#c4b5fd; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Gambar PNG Lengkap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          Gambar (.png)
         </button>
       </div>
     </div>
 
+    <!-- Kop Surat & Metadata Dokumen Resmi (Tampil saat Cetak / PDF) -->
     <div class="print-header">
-      <h2>PT ISS INDONESIA &bull; FACILITY SERVICES</h2>
-      <p>Laporan Rekapitulasi Penilaian Kinerja Karyawan Cleaning Service</p>
-      <p>Lokasi: Pemerintah Kota Tangerang Selatan &bull; Periode: ${activePeriode.nama} (${activePeriode.kode})</p>
-      <hr style="margin: 10px 0;">
+      <div style="text-align: center; border-bottom: 2px solid #00004C; padding-bottom: 12px; margin-bottom: 16px;">
+        <h1 style="font-size: 16px; margin: 0; font-weight: 800; color: #00004C; letter-spacing: 0.5px;">PT ISS INDONESIA</h1>
+        <h2 style="font-size: 12px; margin: 4px 0; font-weight: bold; color: #003399;">REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE</h2>
+        <p style="font-size: 10px; margin: 0; color: #475569;">Unit Penempatan: Pusat Pemerintahan Kota Tangerang Selatan (PEMDA Tangsel)</p>
+      </div>
+
+      <table style="width: 100%; margin-bottom: 14px; font-size: 11px; border: none; border-collapse: collapse;">
+        <tr style="border: none;">
+          <td style="border: none; width: 18%; padding: 2px 0;"><strong>Periode Evaluasi:</strong></td>
+          <td style="border: none; padding: 2px 0;">${activePeriode.nama} (${activePeriode.kode})</td>
+          <td style="border: none; width: 18%; text-align: right; padding: 2px 0;"><strong>Tanggal Cetak:</strong></td>
+          <td style="border: none; width: 22%; text-align: right; padding: 2px 0;"><strong>${tglCetakSekarang}</strong></td>
+        </tr>
+        <tr style="border: none;">
+          <td style="border: none; padding: 2px 0;"><strong>Jumlah Karyawan:</strong></td>
+          <td style="border: none; padding: 2px 0;">${db.karyawan.length} Personil Cleaning Service</td>
+          <td style="border: none; text-align: right; padding: 2px 0;"><strong>Pusat Dokumen:</strong></td>
+          <td style="border: none; text-align: right; padding: 2px 0;">Operasional ISS Tangsel</td>
+        </tr>
+      </table>
     </div>
 
     <div class="panel">
       <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
         <div class="panel-title">Tabel Rekapitulasi Nilai Akhir Karyawan</div>
-        <span class="panel-badge" style="background: rgba(30,58,138,0.1); color: var(--iss-navy); font-weight: 600;">Periode: ${activePeriode.nama}</span>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <span class="panel-badge" style="background: rgba(30,58,138,0.1); color: var(--iss-navy); font-weight: 600;">Periode: ${activePeriode.nama}</span>
+          <span class="panel-badge" style="background: #f1f5f9; color: var(--text-secondary); font-weight: 600;">Tgl Cetak: ${tglCetakSekarang}</span>
+        </div>
       </div>
       <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table" id="table-laporan-cs">
           <thead>
             <tr>
-              <th>No</th>
-              <th>NIK ISS</th>
+              <th style="width: 30px;">No</th>
+              <th style="width: 90px;">NIK ISS</th>
               <th>Nama Karyawan</th>
-              <th>Jabatan</th>
-              <th>Disiplin</th>
-              <th>Kualitas</th>
-              <th>Tanggung Jwb</th>
-              <th>Kerjasama</th>
-              <th>Nilai Akhir</th>
-              <th>Predikat</th>
-              <th>Status</th>
+              <th style="width: 110px;">Jabatan</th>
+              <th style="width: 75px;">Disiplin (20%)</th>
+              <th style="width: 75px;">Kualitas (35%)</th>
+              <th style="width: 75px;">Tgg Jwb (25%)</th>
+              <th style="width: 75px;">Kerjasama (20%)</th>
+              <th style="width: 85px;">Nilai Akhir</th>
+              <th style="width: 60px;">Grade</th>
+              <th style="width: 100px;">Predikat</th>
+              <th style="width: 70px;">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -3839,33 +3883,35 @@ function renderLaporanView(db) {
               if (p) {
                 return `
                   <tr>
-                    <td>${idx + 1}</td>
+                    <td style="text-align: center;">${idx + 1}</td>
                     <td><code>${k.nik}</code></td>
                     <td><strong>${k.nama}</strong></td>
-                    <td>${k.jabatan || 'Cleaner'}</td>
-                    <td>${p.skorDisiplin}</td>
-                    <td>${p.skorKualitas}</td>
-                    <td>${p.skorTanggungJawab}</td>
-                    <td>${p.skorKerjasama}</td>
-                    <td><strong style="color:var(--iss-navy);font-size:1rem">${p.nilaiAkhir.toFixed(2)}</strong></td>
-                    <td><span class="grade-badge grade-${p.grade}">${p.grade} - ${p.kategori}</span></td>
-                    <td><span class="badge ${p.status === 'FINAL' ? 'badge-success' : 'badge-warning'}">${p.status}</span></td>
+                    <td>${k.jabatan || 'Cleaner CS'}</td>
+                    <td style="text-align: center;">${p.skorDisiplin}</td>
+                    <td style="text-align: center;">${p.skorKualitas}</td>
+                    <td style="text-align: center;">${p.skorTanggungJawab}</td>
+                    <td style="text-align: center;">${p.skorKerjasama}</td>
+                    <td style="text-align: center;"><strong style="color:var(--iss-navy);font-size:1rem">${p.nilaiAkhir.toFixed(2)}</strong></td>
+                    <td style="text-align: center;"><span class="grade-badge grade-${p.grade}">${p.grade}</span></td>
+                    <td>${p.kategori}</td>
+                    <td style="text-align: center;"><span class="badge ${p.status === 'FINAL' ? 'badge-success' : 'badge-warning'}">${p.status}</span></td>
                   </tr>
                 `;
               } else {
                 return `
                   <tr>
-                    <td>${idx + 1}</td>
+                    <td style="text-align: center;">${idx + 1}</td>
                     <td><code>${k.nik}</code></td>
                     <td><strong>${k.nama}</strong></td>
-                    <td>${k.jabatan || 'Cleaner'}</td>
-                    <td style="color:var(--text-dim)">-</td>
-                    <td style="color:var(--text-dim)">-</td>
-                    <td style="color:var(--text-dim)">-</td>
-                    <td style="color:var(--text-dim)">-</td>
-                    <td style="color:var(--text-dim)">-</td>
-                    <td style="color:var(--text-dim)">-</td>
+                    <td>${k.jabatan || 'Cleaner CS'}</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
+                    <td style="text-align: center; color:var(--text-dim)">-</td>
                     <td><span class="badge" style="background:#f1f5f9;color:#64748b">Belum Dinilai</span></td>
+                    <td style="text-align: center;"><span class="badge badge-draft">DRAFT</span></td>
                   </tr>
                 `;
               }
@@ -3874,21 +3920,24 @@ function renderLaporanView(db) {
         </table>
       </div>
 
-      <div style="margin-top:40px; display:flex; justify-content:space-between; text-align:center; padding:0 30px;">
-        <div>
-          <p style="font-size:0.84rem; color:var(--text-secondary)">Mengetahui,<br><strong>Project Manager PT ISS</strong></p>
-          <div style="height:60px"></div>
-          <p style="font-size:0.84rem; text-decoration:underline; font-weight:700">Rahmat Hidayat, S.E.</p>
+      <!-- Bagian Penanda Tangan Dokumen Resmi: Operation Manager ISS & Supervisor (Sayuti) -->
+      <div class="print-signatures" style="margin-top: 40px; display: flex; justify-content: space-between; page-break-inside: avoid; padding: 0 40px;">
+        <div style="text-align: center; width: 240px;">
+          <p style="font-size: 0.84rem; color: #0F172A; margin-bottom: 0;">Mengetahui,<br><strong>Operation Manager ISS</strong></p>
+          <div style="height: 65px;"></div>
+          <p style="font-size: 0.84rem; margin: 0;"><u>( ......................................... )</u><br><span style="font-size: 0.76rem; color: #475569;">NIP. ___________________</span></p>
         </div>
-        <div>
-          <p style="font-size:0.84rem; color:var(--text-secondary)">Tangerang Selatan, ${formatTanggalIndo(activePeriode.tglSelesai || '2026-10-31')}<br><strong>Supervisor Operasional</strong></p>
-          <div style="height:60px"></div>
-          <p style="font-size:0.84rem; text-decoration:underline; font-weight:700">SAYUTI</p>
+
+        <div style="text-align: center; width: 260px;">
+          <p style="font-size: 0.84rem; color: #0F172A; margin-bottom: 0;">Tangerang Selatan, ${tglCetakSekarang}<br><strong>Service Supervisor (SPV)</strong></p>
+          <div style="height: 65px;"></div>
+          <p style="font-size: 0.84rem; margin: 0;"><u><strong>SAYUTI</strong></u><br><span style="font-size: 0.76rem; color: #475569;">NIK ISS. 51200</span></p>
         </div>
       </div>
     </div>
   `;
 }
+
 
 // ==========================================================================
 // 9. HASIL PENILAIAN SAYA (KARYAWAN)
@@ -4749,3 +4798,406 @@ function handleSelectPeriodeLaporan(periodeId) {
 document.addEventListener('DOMContentLoaded', () => {
   renderApp();
 });
+
+// ==========================================================================
+
+// ==========================================================================
+// FUNGSI EKSPOR MULTI-FORMAT LAPORAN (PDF, EXCEL, WORD, GAMBAR PNG)
+// DENGAN TANGGAL CETAK DINAMIS & PENANDA TANGAN OPERATION MANAGER & SPV SAYUTI
+// ==========================================================================
+
+function cetakLaporanPdf() {
+  window.print();
+}
+
+function eksporLaporanExcel() {
+  const db = getDb();
+  const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
+  const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10' };
+  const tglCetak = formatTanggalSekarangIndo();
+  
+  let rowsHtml = '';
+  db.karyawan.forEach((k, idx) => {
+    const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
+    if (p) {
+      rowsHtml += `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td>'${k.nik}</td>
+          <td>${k.nama}</td>
+          <td>${k.jabatan || 'Cleaner CS'}</td>
+          <td style="text-align:center;">${p.skorDisiplin}</td>
+          <td style="text-align:center;">${p.skorKualitas}</td>
+          <td style="text-align:center;">${p.skorTanggungJawab}</td>
+          <td style="text-align:center;">${p.skorKerjasama}</td>
+          <td style="text-align:center;font-weight:bold;">${p.nilaiAkhir.toFixed(2)}</td>
+          <td style="text-align:center;font-weight:bold;">${p.grade}</td>
+          <td>${p.kategori}</td>
+          <td style="text-align:center;">${p.status}</td>
+        </tr>
+      `;
+    } else {
+      rowsHtml += `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td>'${k.nik}</td>
+          <td>${k.nama}</td>
+          <td>${k.jabatan || 'Cleaner CS'}</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td>Belum Dinilai</td>
+          <td style="text-align:center;">DRAFT</td>
+        </tr>
+      `;
+    }
+  });
+
+  const excelContent = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head>
+      <meta charset="utf-8">
+      <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap Nilai ISS</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+      <style>
+        th { background-color: #00004C; color: #FFFFFF; font-weight: bold; border: 1px solid #000; text-align: center; }
+        td { border: 1px solid #CBD5E1; }
+      </style>
+    </head>
+    <body>
+      <h3 style="color:#00004C; margin-bottom:2px;">PT ISS INDONESIA - PEMDA TANGERANG SELATAN</h3>
+      <h4 style="color:#003399; margin-top:0;">REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE</h4>
+      <p>Periode: <strong>${activePeriode.nama} (${activePeriode.kode})</strong> | Tanggal Cetak Dokumen: <strong>${tglCetak}</strong> | Total: <strong>${db.karyawan.length} Personil CS</strong></p>
+      <table border="1" style="border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="width:40px;">NO</th>
+            <th style="width:110px;">NIK ISS</th>
+            <th style="width:220px;">NAMA LENGKAP</th>
+            <th style="width:120px;">JABATAN</th>
+            <th style="width:90px;">DISIPLIN (20%)</th>
+            <th style="width:90px;">KUALITAS (35%)</th>
+            <th style="width:90px;">TGG JWB (25%)</th>
+            <th style="width:90px;">KERJASAMA (20%)</th>
+            <th style="width:100px;">NILAI AKHIR</th>
+            <th style="width:70px;">GRADE</th>
+            <th style="width:120px;">KATEGORI</th>
+            <th style="width:90px;">STATUS</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+      <br/><br/>
+      <table>
+        <tr>
+          <td colspan="4" style="border:none; text-align:center;">
+            Mengetahui,<br/><strong>Operation Manager ISS</strong><br/><br/><br/><br/>
+            <u>( ......................................... )</u><br/>NIP. ___________________
+          </td>
+          <td colspan="4" style="border:none;"></td>
+          <td colspan="4" style="border:none; text-align:center;">
+            Tangerang Selatan, ${tglCetak}<br/><strong>Service Supervisor (SPV)</strong><br/><br/><br/><br/>
+            <u><strong>SAYUTI</strong></u><br/>NIK ISS. 51200
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  const blob = new Blob(['\uFEFF' + excelContent], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
+  a.href = url;
+  a.download = safeName + '.xls';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Laporan berhasil diekspor ke format Excel (.xls)', 'success');
+}
+
+function eksporLaporanWord() {
+  const db = getDb();
+  const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
+  const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10' };
+  const tglCetak = formatTanggalSekarangIndo();
+  
+  let rowsHtml = '';
+  db.karyawan.forEach((k, idx) => {
+    const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
+    if (p) {
+      rowsHtml += `
+        <tr>
+          <td style="text-align:center; padding:5px;">${idx + 1}</td>
+          <td style="padding:5px;">${k.nik}</td>
+          <td style="padding:5px; font-weight:bold;">${k.nama}</td>
+          <td style="padding:5px;">${k.jabatan || 'Cleaner CS'}</td>
+          <td style="text-align:center; padding:5px;">${p.skorDisiplin}</td>
+          <td style="text-align:center; padding:5px;">${p.skorKualitas}</td>
+          <td style="text-align:center; padding:5px;">${p.skorTanggungJawab}</td>
+          <td style="text-align:center; padding:5px;">${p.skorKerjasama}</td>
+          <td style="text-align:center; font-weight:bold; padding:5px;">${p.nilaiAkhir.toFixed(2)}</td>
+          <td style="text-align:center; font-weight:bold; padding:5px;">${p.grade}</td>
+          <td style="padding:5px;">${p.kategori}</td>
+          <td style="text-align:center; padding:5px;">${p.status}</td>
+        </tr>
+      `;
+    } else {
+      rowsHtml += `
+        <tr>
+          <td style="text-align:center; padding:5px;">${idx + 1}</td>
+          <td style="padding:5px;">${k.nik}</td>
+          <td style="padding:5px; font-weight:bold;">${k.nama}</td>
+          <td style="padding:5px;">${k.jabatan || 'Cleaner CS'}</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="text-align:center; padding:5px;">-</td>
+          <td style="padding:5px;">Belum Dinilai</td>
+          <td style="text-align:center; padding:5px;">DRAFT</td>
+        </tr>
+      `;
+    }
+  });
+
+  const wordContent = `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head>
+      <meta charset="utf-8">
+      <title>Laporan Rekapitulasi Penilaian Kinerja PT ISS Indonesia</title>
+      <style>
+        body { font-family: Arial, sans-serif; font-size: 10pt; color: #0F172A; margin: 20px; }
+        .header { text-align: center; border-bottom: 2px solid #00004C; padding-bottom: 10px; margin-bottom: 16px; }
+        .header h1 { font-size: 15pt; margin: 0; color: #00004C; }
+        .header h2 { font-size: 11pt; margin: 4px 0; color: #003399; }
+        .header p { font-size: 9pt; margin: 0; color: #475569; }
+        table { width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 14px; }
+        th { background-color: #E2E8F0; color: #00004C; border: 1px solid #334155; padding: 6px; text-align: center; font-weight: bold; }
+        td { border: 1px solid #334155; }
+        .signatures { margin-top: 40px; width: 100%; }
+        .sign-table { width: 100%; border: none; }
+        .sign-table td { border: none; text-align: center; width: 50%; font-size: 9pt; }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <h1>PT ISS INDONESIA</h1>
+        <h2>REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE</h2>
+        <p>Unit Penempatan: Gedung Pemerintah Kota Tangerang Selatan (PEMDA Tangsel)</p>
+      </div>
+      <table style="border:none; margin-bottom:10px;">
+        <tr style="border:none;">
+          <td style="border:none; width:60%;">Periode Penilaian: <strong>${activePeriode.nama} (${activePeriode.kode})</strong></td>
+          <td style="border:none; width:40%; text-align:right;">Tanggal Cetak: <strong>${tglCetak}</strong></td>
+        </tr>
+        <tr style="border:none;">
+          <td style="border:none;">Total Personil: <strong>${db.karyawan.length} Karyawan CS</strong></td>
+          <td style="border:none; text-align:right;">Unit Kerja: <strong>PEMDA Tangerang Selatan</strong></td>
+        </tr>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30px;">NO</th>
+            <th style="width:80px;">NIK ISS</th>
+            <th>NAMA KARYAWAN</th>
+            <th style="width:80px;">JABATAN</th>
+            <th style="width:55px;">DISIPLIN</th>
+            <th style="width:55px;">KUALITAS</th>
+            <th style="width:55px;">TGG JWB</th>
+            <th style="width:55px;">KERJASAMA</th>
+            <th style="width:65px;">NILAI AKHIR</th>
+            <th style="width:45px;">GRADE</th>
+            <th style="width:85px;">KATEGORI</th>
+            <th style="width:55px;">STATUS</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+      <div class="signatures">
+        <table class="sign-table">
+          <tr>
+            <td>
+              Mengetahui,<br><strong>Operation Manager ISS</strong><br><br><br><br>
+              <u>( ......................................... )</u><br>NIP. ___________________
+            </td>
+            <td>
+              Tangerang Selatan, ${tglCetak}<br><strong>Service Supervisor (SPV)</strong><br><br><br><br>
+              <u><strong>SAYUTI</strong></u><br>NIK ISS. 51200
+            </td>
+          </tr>
+        </table>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const blob = new Blob(['\uFEFF' + wordContent], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
+  a.href = url;
+  a.download = safeName + '.doc';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Laporan berhasil diekspor ke format Dokumen Word (.doc)', 'success');
+}
+
+function eksporLaporanGambar() {
+  const db = getDb();
+  const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
+  const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10' };
+  const tglCetak = formatTanggalSekarangIndo();
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  
+  const width = 1200;
+  const rows = db.karyawan.length;
+  const rowHeight = 28;
+  const startY = 195;
+  const height = startY + ((rows + 1) * rowHeight) + 160;
+  
+  canvas.width = width;
+  canvas.height = height;
+  
+  // Background Putih
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+  
+  // Header Kop Surat
+  ctx.fillStyle = '#00004C';
+  ctx.font = 'bold 22px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PT ISS INDONESIA', width / 2, 45);
+  
+  ctx.fillStyle = '#003399';
+  ctx.font = 'bold 15px Arial, sans-serif';
+  ctx.fillText('REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE', width / 2, 75);
+  
+  ctx.fillStyle = '#64748B';
+  ctx.font = '12px Arial, sans-serif';
+  ctx.fillText('Unit Penempatan: Pusat Pemerintahan Kota Tangerang Selatan (PEMDA Tangsel)', width / 2, 98);
+  
+  // Garis Pembatas Kop
+  ctx.strokeStyle = '#00004C';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(50, 115);
+  ctx.lineTo(width - 50, 115);
+  ctx.stroke();
+  
+  // Metadata Periode
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '13px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Periode Evaluasi : ' + activePeriode.nama + ' (' + activePeriode.kode + ')', 50, 145);
+  ctx.fillText('Tanggal Cetak     : ' + tglCetak, 50, 168);
+  
+  ctx.textAlign = 'right';
+  ctx.fillText('Total Karyawan : ' + rows + ' Personil CS', width - 50, 145);
+  ctx.fillText('Unit Kerja       : PEMDA Tangsel', width - 50, 168);
+  
+  // Tabel Headers
+  const colWidths = [45, 95, 230, 80, 80, 80, 80, 95, 65, 110, 80];
+  const headers = ['NO', 'NIK ISS', 'NAMA KARYAWAN', 'DISIPLIN', 'KUALITAS', 'TGG JWB', 'KERJASAMA', 'NILAI AKHIR', 'GRADE', 'PREDIKAT', 'STATUS'];
+  const startX = 50;
+  
+  // Header baris
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(startX, startY, width - 100, rowHeight);
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(startX, startY, width - 100, rowHeight);
+  
+  let curX = startX;
+  for (let c = 0; c < headers.length; c++) {
+    const colW = colWidths[c];
+    ctx.fillStyle = '#00004C';
+    ctx.font = 'bold 11px Arial, sans-serif';
+    ctx.textAlign = (c === 0 || c >= 3) ? 'center' : 'left';
+    const textX = (c === 0 || c >= 3) ? (curX + colW / 2) : (curX + 8);
+    ctx.fillText(headers[c], textX, startY + 18);
+    ctx.strokeRect(curX, startY, colW, rowHeight);
+    curX += colW;
+  }
+  
+  // Data Baris Karyawan
+  db.karyawan.forEach((k, r) => {
+    const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
+    const rowY = startY + ((r + 1) * rowHeight);
+    
+    ctx.fillStyle = (r % 2 === 0) ? '#F8FAFC' : '#FFFFFF';
+    ctx.fillRect(startX, rowY, width - 100, rowHeight);
+    ctx.strokeRect(startX, rowY, width - 100, rowHeight);
+    
+    const rowData = [
+      String(r + 1),
+      k.nik,
+      k.nama,
+      p ? String(p.skorDisiplin) : '-',
+      p ? String(p.skorKualitas) : '-',
+      p ? String(p.skorTanggungJawab) : '-',
+      p ? String(p.skorKerjasama) : '-',
+      p ? p.nilaiAkhir.toFixed(2) : '-',
+      p ? p.grade : '-',
+      p ? p.kategori : 'Belum Dinilai',
+      p ? p.status : 'DRAFT'
+    ];
+    
+    let cellX = startX;
+    for (let c = 0; c < rowData.length; c++) {
+      const colW = colWidths[c];
+      ctx.fillStyle = (c === 7) ? '#00004C' : '#0F172A';
+      ctx.font = (c === 2 || c === 7 || c === 8) ? 'bold 11px Arial, sans-serif' : '11px Arial, sans-serif';
+      ctx.textAlign = (c === 0 || c >= 3) ? 'center' : 'left';
+      const textX = (c === 0 || c >= 3) ? (cellX + colW / 2) : (cellX + 8);
+      ctx.fillText(rowData[c], textX, rowY + 18);
+      ctx.strokeRect(cellX, rowY, colW, rowHeight);
+      cellX += colW;
+    }
+  });
+  
+  // Tanda Tangan: Operation Manager ISS & Supervisor (Sayuti)
+  const signY = startY + ((rows + 1) * rowHeight) + 40;
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '12px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  
+  ctx.fillText('Mengetahui,', 180, signY);
+  ctx.font = 'bold 12px Arial, sans-serif';
+  ctx.fillText('Operation Manager ISS', 180, signY + 18);
+  ctx.font = '12px Arial, sans-serif';
+  ctx.fillText('( ......................................... )', 180, signY + 80);
+  ctx.fillText('NIP. ___________________', 180, signY + 98);
+  
+  ctx.font = '12px Arial, sans-serif';
+  ctx.fillText('Tangerang Selatan, ' + tglCetak, width - 180, signY);
+  ctx.font = 'bold 12px Arial, sans-serif';
+  ctx.fillText('Service Supervisor (SPV)', width - 180, signY + 18);
+  ctx.fillText('SAYUTI', width - 180, signY + 80);
+  ctx.font = '11px Arial, sans-serif';
+  ctx.fillText('NIK ISS. 51200', width - 180, signY + 98);
+  
+  // Download file PNG
+  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
+  const link = document.createElement('a');
+  link.download = safeName + '.png';
+  link.href = canvas.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  showToast('Laporan berhasil diekspor ke format Gambar (.png)', 'success');
+}

@@ -1338,9 +1338,32 @@ body {
   }
 }
 
-/* Print Layout */
+/* Print Layout & Desktop PDF Optimization */
 @media print {
+  @page {
+    size: landscape;
+    margin: 10mm 12mm 10mm 12mm;
+  }
 
+  *, *:before, *:after {
+    background: transparent !important;
+    color: #000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  html, body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    font-size: 10pt !important;
+  }
+
+  #login-section,
   .sidebar,
   .navbar,
   .btn,
@@ -1348,28 +1371,80 @@ body {
   .page-header,
   .no-print,
   #modal-tambah-periode,
-  .modal-overlay {
+  .modal-overlay,
+  .export-toolbar-container {
     display: none !important;
   }
 
-  body,
-  .main-content {
-    background: white !important;
+  #app-container,
+  .app-container,
+  .app-layout,
+  .layout-body,
+  .main-content,
+  #main-workspace {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
     padding: 0 !important;
     margin: 0 !important;
+    background: #FFFFFF !important;
   }
 
   .panel {
     box-shadow: none !important;
-    border: 1px solid #cbd5e1 !important;
+    border: none !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  .panel-header {
+    display: none !important;
+  }
+
+  .table-responsive {
+    overflow: visible !important;
+    width: 100% !important;
+  }
+
+  .data-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9pt !important;
+  }
+
+  .data-table th,
+  .data-table td {
+    border: 1px solid #334155 !important;
+    padding: 5px 6px !important;
+    color: #0F172A !important;
+  }
+
+  .data-table th {
+    background-color: #E2E8F0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-weight: bold !important;
   }
 
   .print-header {
     display: block !important;
     text-align: center;
-    border-bottom: 2px solid #000;
-    padding-bottom: 12px;
-    margin-bottom: 20px;
+    border-bottom: 2px solid #00004C;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .print-signatures {
+    display: flex !important;
+    justify-content: space-between;
+    margin-top: 35px;
+    page-break-inside: avoid;
   }
 }
 

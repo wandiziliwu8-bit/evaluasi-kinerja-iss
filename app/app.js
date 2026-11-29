@@ -3836,8 +3836,8 @@ function renderLaporanView(db) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
               </span>
               <div style="text-align: left;">
-                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Excel (.xls)</div>
-                <div style="font-size: 0.72rem; color: #64748B;">Spreadsheet Microsoft Excel</div>
+                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Excel (.xlsx)</div>
+                <div style="font-size: 0.72rem; color: #64748B;">Spreadsheet Resmi (HP &amp; Desktop)</div>
               </div>
             </button>
 
@@ -4853,112 +4853,118 @@ function eksporLaporanExcel() {
   const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
   const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10' };
   const tglCetak = formatTanggalSekarangIndo();
-  
-  let rowsHtml = '';
+  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
+
+  // 1. Prioritas Utama: Buat berkas .xlsx murni (OpenXML) menggunakan SheetJS
+  // Format ini 100% kompatibel dan langsung terbuka di aplikasi HP (Google Sheets, WPS, Numbers, Excel Mobile) tanpa kode teks
+  if (typeof XLSX !== 'undefined') {
+    const wsData = [
+      ['PT ISS INDONESIA - PEMDA TANGERANG SELATAN'],
+      ['REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE'],
+      ['Periode Evaluasi:', `${activePeriode.nama} (${activePeriode.kode})`, '', '', 'Tanggal Cetak:', tglCetak],
+      ['Total Personil:', `${db.karyawan.length} Karyawan CS`, '', '', 'Unit Kerja:', 'PEMDA Tangerang Selatan'],
+      [],
+      ['NO', 'NIK ISS', 'NAMA LENGKAP KARYAWAN', 'JABATAN', 'DISIPLIN (20%)', 'KUALITAS (35%)', 'TGG JWB (25%)', 'KERJASAMA (20%)', 'NILAI AKHIR', 'GRADE', 'PREDIKAT', 'STATUS']
+    ];
+
+    db.karyawan.forEach((k, idx) => {
+      const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
+      if (p) {
+        wsData.push([
+          idx + 1,
+          k.nik,
+          k.nama,
+          k.jabatan || 'Cleaner CS',
+          p.skorDisiplin,
+          p.skorKualitas,
+          p.skorTanggungJawab,
+          p.skorKerjasama,
+          Number(p.nilaiAkhir.toFixed(2)),
+          p.grade,
+          p.kategori,
+          p.status
+        ]);
+      } else {
+        wsData.push([
+          idx + 1,
+          k.nik,
+          k.nama,
+          k.jabatan || 'Cleaner CS',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          'Belum Dinilai',
+          'DRAFT'
+        ]);
+      }
+    });
+
+    wsData.push([]);
+    wsData.push([]);
+    wsData.push(['Mengetahui,', '', '', '', '', '', '', 'Tangerang Selatan, ' + tglCetak]);
+    wsData.push(['Operation Manager ISS', '', '', '', '', '', '', 'Service Supervisor (SPV)']);
+    wsData.push([]);
+    wsData.push([]);
+    wsData.push(['( ......................................... )', '', '', '', '', '', '', 'SAYUTI']);
+    wsData.push(['NIP. ___________________', '', '', '', '', '', '', 'NIK ISS. 51200']);
+
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+    // Atur lebar kolom agar rapi di layar HP
+    ws['!cols'] = [
+      { wch: 6 },  // NO
+      { wch: 14 }, // NIK
+      { wch: 30 }, // NAMA
+      { wch: 16 }, // JABATAN
+      { wch: 14 }, // DISIPLIN
+      { wch: 14 }, // KUALITAS
+      { wch: 14 }, // TGG JWB
+      { wch: 14 }, // KERJASAMA
+      { wch: 12 }, // NILAI AKHIR
+      { wch: 8 },  // GRADE
+      { wch: 16 }, // PREDIKAT
+      { wch: 10 }  // STATUS
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Rekap Nilai ISS');
+    XLSX.writeFile(wb, safeName + '.xlsx');
+    showToast('Laporan berhasil diunduh dalam format Excel (.xlsx) resmi!', 'success');
+    return;
+  }
+
+  // 2. Fallback: Standar CSV Murni ber-BOM UTF-8 (Natively didukung 100% viewer HP tanpa tag HTML)
+  let csvContent = '\uFEFF';
+  csvContent += `"PT ISS INDONESIA - PEMDA TANGERANG SELATAN"\n`;
+  csvContent += `"REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE"\n`;
+  csvContent += `"Periode Evaluasi:","${activePeriode.nama} (${activePeriode.kode})","Tanggal Cetak:","${tglCetak}"\n`;
+  csvContent += `"Total Karyawan:","${db.karyawan.length} Personil CS","Unit Kerja:","PEMDA Tangerang Selatan"\n\n`;
+  csvContent += `"NO","NIK ISS","NAMA LENGKAP KARYAWAN","JABATAN","DISIPLIN (20%)","KUALITAS (35%)","TGG JWB (25%)","KERJASAMA (20%)","NILAI AKHIR","GRADE","PREDIKAT","STATUS"\n`;
+
   db.karyawan.forEach((k, idx) => {
     const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
     if (p) {
-      rowsHtml += `
-        <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td>'${k.nik}</td>
-          <td>${k.nama}</td>
-          <td>${k.jabatan || 'Cleaner CS'}</td>
-          <td style="text-align:center;">${p.skorDisiplin}</td>
-          <td style="text-align:center;">${p.skorKualitas}</td>
-          <td style="text-align:center;">${p.skorTanggungJawab}</td>
-          <td style="text-align:center;">${p.skorKerjasama}</td>
-          <td style="text-align:center;font-weight:bold;">${p.nilaiAkhir.toFixed(2)}</td>
-          <td style="text-align:center;font-weight:bold;">${p.grade}</td>
-          <td>${p.kategori}</td>
-          <td style="text-align:center;">${p.status}</td>
-        </tr>
-      `;
+      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner CS'}",${p.skorDisiplin},${p.skorKualitas},${p.skorTanggungJawab},${p.skorKerjasama},"${p.nilaiAkhir.toFixed(2)}","${p.grade}","${p.kategori}","${p.status}"\n`;
     } else {
-      rowsHtml += `
-        <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td>'${k.nik}</td>
-          <td>${k.nama}</td>
-          <td>${k.jabatan || 'Cleaner CS'}</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td>Belum Dinilai</td>
-          <td style="text-align:center;">DRAFT</td>
-        </tr>
-      `;
+      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner CS'}","-","-","-","-","-","-","Belum Dinilai","DRAFT"\n`;
     }
   });
 
-  const excelContent = `
-    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-    <head>
-      <meta charset="utf-8">
-      <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap Nilai ISS</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
-      <style>
-        th { background-color: #00004C; color: #FFFFFF; font-weight: bold; border: 1px solid #000; text-align: center; }
-        td { border: 1px solid #CBD5E1; }
-      </style>
-    </head>
-    <body>
-      <h3 style="color:#00004C; margin-bottom:2px;">PT ISS INDONESIA - PEMDA TANGERANG SELATAN</h3>
-      <h4 style="color:#003399; margin-top:0;">REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE</h4>
-      <p>Periode: <strong>${activePeriode.nama} (${activePeriode.kode})</strong> | Tanggal Cetak Dokumen: <strong>${tglCetak}</strong> | Total: <strong>${db.karyawan.length} Personil CS</strong></p>
-      <table border="1" style="border-collapse:collapse;">
-        <thead>
-          <tr>
-            <th style="width:40px;">NO</th>
-            <th style="width:110px;">NIK ISS</th>
-            <th style="width:220px;">NAMA LENGKAP</th>
-            <th style="width:120px;">JABATAN</th>
-            <th style="width:90px;">DISIPLIN (20%)</th>
-            <th style="width:90px;">KUALITAS (35%)</th>
-            <th style="width:90px;">TGG JWB (25%)</th>
-            <th style="width:90px;">KERJASAMA (20%)</th>
-            <th style="width:100px;">NILAI AKHIR</th>
-            <th style="width:70px;">GRADE</th>
-            <th style="width:120px;">KATEGORI</th>
-            <th style="width:90px;">STATUS</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table>
-      <br/><br/>
-      <table>
-        <tr>
-          <td colspan="4" style="border:none; text-align:center;">
-            Mengetahui,<br/><strong>Operation Manager ISS</strong><br/><br/><br/><br/>
-            <u>( ......................................... )</u><br/>NIP. ___________________
-          </td>
-          <td colspan="4" style="border:none;"></td>
-          <td colspan="4" style="border:none; text-align:center;">
-            Tangerang Selatan, ${tglCetak}<br/><strong>Service Supervisor (SPV)</strong><br/><br/><br/><br/>
-            <u><strong>SAYUTI</strong></u><br/>NIK ISS. 51200
-          </td>
-        </tr>
-      </table>
-    </body>
-    </html>
-  `;
-
-  const blob = new Blob(['\uFEFF' + excelContent], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
   a.href = url;
-  a.download = safeName + '.xls';
+  a.download = safeName + '.csv';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast('Laporan berhasil diekspor ke format Excel (.xls)', 'success');
+  showToast('Laporan berhasil diunduh dalam format Spreadsheet (.csv)!', 'success');
 }
+
 
 function eksporLaporanWord() {
   const db = getDb();

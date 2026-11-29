@@ -3808,22 +3808,60 @@ function renderLaporanView(db) {
             `).join('')}
           </select>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="cetakLaporanPdf()" style="display: inline-flex; align-items: center; gap: 6px;" title="Cetak atau Simpan PDF Resmi (Landscape)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-          Cetak / PDF
-        </button>
-        <button class="btn btn-outline btn-sm" onclick="eksporLaporanExcel()" style="color:#15803d; border-color:#86efac; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Spreadsheet Excel">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
-          Excel (.xls)
-        </button>
-        <button class="btn btn-outline btn-sm" onclick="eksporLaporanWord()" style="color:#1d4ed8; border-color:#93c5fd; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Dokumen Word">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-          Dokumen (.doc)
-        </button>
-        <button class="btn btn-outline btn-sm" onclick="eksporLaporanGambar()" style="color:#7c3aed; border-color:#c4b5fd; font-weight:700; display: inline-flex; align-items: center; gap: 6px;" title="Unduh Format Gambar PNG Lengkap">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-          Gambar (.png)
-        </button>
+        <!-- Tombol Tunggal Rapi: Cetak / Unduh dengan Pilihan Dropdown -->
+        <div class="dropdown-export-wrapper" style="position: relative; display: inline-block;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-dropdown" onclick="toggleExportDropdown(event)" style="display: inline-flex; align-items: center; gap: 7px; padding: 7px 16px; font-weight: 700; border-radius: 8px;" title="Klik untuk melihat pilihan format cetak & unduh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            <span>Cetak / Unduh</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 2px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+
+          <div class="export-dropdown-menu" id="export-dropdown-menu">
+            <div style="font-size: 0.70rem; font-weight: 700; color: #64748b; padding: 6px 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #f1f5f9; margin-bottom: 4px;">
+              Pilihan Format Dokumen
+            </div>
+
+            <button type="button" class="export-dropdown-item" onclick="executeExport('pdf')">
+              <span class="icon-wrap" style="color: #00004C; background: #e0f2fe;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+              </span>
+              <div style="text-align: left;">
+                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Cetak / PDF</div>
+                <div style="font-size: 0.72rem; color: #64748B;">Format Cetak Resmi &amp; PDF</div>
+              </div>
+            </button>
+
+            <button type="button" class="export-dropdown-item" onclick="executeExport('excel')">
+              <span class="icon-wrap" style="color: #15803D; background: #dcfce7;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+              </span>
+              <div style="text-align: left;">
+                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Excel (.xls)</div>
+                <div style="font-size: 0.72rem; color: #64748B;">Spreadsheet Microsoft Excel</div>
+              </div>
+            </button>
+
+            <button type="button" class="export-dropdown-item" onclick="executeExport('word')">
+              <span class="icon-wrap" style="color: #1D4ED8; background: #dbeafe;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+              </span>
+              <div style="text-align: left;">
+                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Dokumen Word (.doc)</div>
+                <div style="font-size: 0.72rem; color: #64748B;">Dokumen Microsoft Word</div>
+              </div>
+            </button>
+
+            <button type="button" class="export-dropdown-item" onclick="executeExport('gambar')">
+              <span class="icon-wrap" style="color: #7C3AED; background: #f3e8ff;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+              </span>
+              <div style="text-align: left;">
+                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Gambar (.png)</div>
+                <div style="font-size: 0.72rem; color: #64748B;">Dokumen Gambar Resolusi Tinggi</div>
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -5200,4 +5238,43 @@ function eksporLaporanGambar() {
   link.click();
   document.body.removeChild(link);
   showToast('Laporan berhasil diekspor ke format Gambar (.png)', 'success');
+}
+
+
+// --- LOGIKA DROPDOWN MENU CETAK / EKSPOR LAPORAN ---
+function toggleExportDropdown(event) {
+  if (event) event.stopPropagation();
+  const menu = document.getElementById('export-dropdown-menu');
+  if (menu) {
+    const isShown = (menu.style.display === 'block');
+    menu.style.display = isShown ? 'none' : 'block';
+  }
+}
+
+function closeExportDropdown() {
+  const menu = document.getElementById('export-dropdown-menu');
+  if (menu) menu.style.display = 'none';
+}
+
+function executeExport(type) {
+  closeExportDropdown();
+  if (type === 'pdf') {
+    cetakLaporanPdf();
+  } else if (type === 'excel') {
+    eksporLaporanExcel();
+  } else if (type === 'word') {
+    eksporLaporanWord();
+  } else if (type === 'gambar') {
+    eksporLaporanGambar();
+  }
+}
+
+// Tutup dropdown jika mengklik di luar area tombol
+if (typeof window !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const wrapper = document.querySelector('.dropdown-export-wrapper');
+    if (wrapper && !wrapper.contains(e.target)) {
+      closeExportDropdown();
+    }
+  });
 }

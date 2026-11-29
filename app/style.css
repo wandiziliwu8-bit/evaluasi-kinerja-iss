@@ -1338,6 +1338,60 @@ body {
   }
 }
 
+
+/* ==========================================================================
+   DROPDOWN MENU CETAK / EKSPOR LAPORAN
+   ========================================================================== */
+.dropdown-export-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.export-dropdown-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 76, 0.18), 0 8px 10px -6px rgba(0, 0, 76, 0.1);
+  min-width: 250px;
+  z-index: 1000;
+  padding: 6px;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.export-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.export-dropdown-item:hover {
+  background: #f1f5f9;
+}
+
+.export-dropdown-item .icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+
 /* Print Layout & Desktop PDF Optimization */
 @media print {
   @page {

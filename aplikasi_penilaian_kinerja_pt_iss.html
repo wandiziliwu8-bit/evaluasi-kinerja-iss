@@ -5031,6 +5031,9 @@ function renderSidebar(role) {
       <li class="sidebar-item ${db.activeTab === 'admin-periode' ? 'active' : ''}" onclick="switchTab('admin-periode')">
         <span class="item-icon">${NAV_ICONS.periode}</span> <span>Periode Penilaian</span>
       </li>
+      <li class="sidebar-item ${db.activeTab === 'spv-finalisasi' ? 'active' : ''}" onclick="switchTab('spv-finalisasi')">
+        <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Tanggapan Karyawan</span>
+      </li>
       <li class="sidebar-item ${db.activeTab === 'laporan' ? 'active' : ''}" onclick="switchTab('laporan')">
         <span class="item-icon">${NAV_ICONS.laporan}</span> <span>Rekap &amp; Cetak Laporan</span>
       </li>
@@ -5052,6 +5055,9 @@ function renderSidebar(role) {
       </li>
       <li class="sidebar-item ${db.activeTab === 'admin-periode' ? 'active' : ''}" onclick="switchTab('admin-periode')">
         <span class="item-icon">${NAV_ICONS.periode}</span> <span>Periode Penilaian</span>
+      </li>
+      <li class="sidebar-item ${db.activeTab === 'spv-finalisasi' ? 'active' : ''}" onclick="switchTab('spv-finalisasi')">
+        <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Tanggapan Karyawan</span>
       </li>
       <li class="sidebar-item ${db.activeTab === 'laporan' ? 'active' : ''}" onclick="switchTab('laporan')">
         <span class="item-icon">${NAV_ICONS.laporan}</span> <span>Rekap Nilai Karyawan</span>
@@ -6120,50 +6126,87 @@ function simpanPenilaian(targetStatus) {
 // 7. REVIEW & FINALISASI (SUPERVISOR)
 // ==========================================================================
 function renderSpvFinalisasiView(db) {
+  const currentUser = db.currentUser || {};
+  const isSupervisor = (currentUser.role === 'supervisor');
+  const totalFeedback = db.penilaian.filter(p => p.feedbackKaryawan).length;
+
   return `
     <div class="page-header">
       <div class="page-title-group">
         <h2>Review &amp; Finalisasi Penilaian</h2>
-        <p>Kunci nilai kinerja agar resmi terbit ke portal karyawan</p>
+        <p>Verifikasi nilai kinerja, pantau respon tanggapan karyawan, dan kunci status evaluasi</p>
+      </div>
+      <div>
+        <span class="badge badge-info" style="font-size: 0.8rem; padding: 6px 12px; font-weight: 700;">
+          ${totalFeedback} dari ${db.penilaian.length} Karyawan Telah Merespon
+        </span>
       </div>
     </div>
 
     <div class="panel">
-      <div class="panel-header">
-        <div class="panel-title">Daftar Penilaian Tim Cleaning Service</div>
+      <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="panel-title">Daftar Evaluasi Kinerja &amp; Tanggapan Tim Cleaning Service</div>
+        <span class="panel-badge" style="font-weight: 600; color: var(--iss-navy);">
+          Akses: ${currentUser.role === 'admin' ? 'Administrator (Pengawasan)' : 'Supervisor (SAYUTI)'}
+        </span>
       </div>
       <div class="table-responsive">
         <table class="data-table">
           <thead>
             <tr>
-              <th>NIK</th>
-              <th>Nama Petugas</th>
-              <th>Nilai Akhir</th>
-              <th>Grade</th>
-              <th>Catatan Supervisor</th>
-              <th>Status</th>
-              <th>Aksi Penguncian</th>
+              <th style="width: 35px;">No</th>
+              <th style="width: 90px;">NIK ISS</th>
+              <th style="width: 170px;">Nama Petugas</th>
+              <th style="width: 75px;">Nilai Akhir</th>
+              <th style="width: 55px;">Grade</th>
+              <th style="min-width: 170px;">Catatan Supervisor</th>
+              <th style="min-width: 250px;">Tanggapan Karyawan</th>
+              <th style="width: 75px;">Status</th>
+              <th style="text-align: center; width: 120px;">Aksi Penguncian</th>
             </tr>
           </thead>
           <tbody>
-            ${db.penilaian.map(p => {
+            ${db.penilaian.map((p, idx) => {
               const k = db.karyawan.find(item => item.id === p.karyawanId) || {};
               return `
                 <tr>
-                  <td><code>${k.nik}</code></td>
-                  <td><strong>${k.nama}</strong></td>
-                  <td><strong style="color:var(--iss-navy);font-size:1.05rem">${p.nilaiAkhir.toFixed(2)}</strong></td>
+                  <td>${idx + 1}</td>
+                  <td><code>${k.nik || '-'}</code></td>
+                  <td><strong>${k.nama || '-'}</strong></td>
+                  <td><strong style="color:var(--iss-navy);font-size:0.98rem">${p.nilaiAkhir.toFixed(2)}</strong></td>
                   <td><span class="grade-badge grade-${p.grade}">${p.grade}</span></td>
-                  <td style="max-width:280px;font-size:0.8rem;color:var(--text-secondary)">${p.catatanSpv || '-'}</td>
+                  <td style="max-width:200px;font-size:0.8rem;color:var(--text-secondary);line-height:1.4;">
+                    ${p.catatanSpv || '-'}
+                  </td>
+                  <td style="max-width:270px;font-size:0.8rem;line-height:1.4;">
+                    ${p.feedbackKaryawan ? `
+                      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 6px 9px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; gap: 6px;">
+                          <span class="badge badge-success" style="font-size: 0.68rem; padding: 1px 6px;">Sudah Merespon</span>
+                          <span style="font-size: 0.68rem; color: #64748b;">${p.tglFeedback ? p.tglFeedback.substring(0, 10) : ''}</span>
+                        </div>
+                        <div style="color: #166534; font-style: italic; font-weight: 500;">
+                          "${escapeHtml(p.feedbackKaryawan)}"
+                        </div>
+                      </div>
+                    ` : `
+                      <span class="badge" style="background: #f1f5f9; color: #64748b; font-size: 0.72rem; padding: 3px 8px;">
+                        Belum ada tanggapan
+                      </span>
+                    `}
+                  </td>
                   <td>
                     ${p.status === 'FINAL' 
                       ? '<span class="badge badge-success">FINAL</span>' 
                       : '<span class="badge badge-warning">DRAFT</span>'}
                   </td>
-                  <td>
+                  <td style="text-align: center;">
                     ${p.status === 'FINAL'
-                      ? `<button class="btn btn-outline btn-sm" disabled style="opacity:0.6">Terkunci</button>`
-                      : `<button class="btn btn-success btn-sm" onclick="finalisasiSatuPenilaian(${p.id})">Kunci &amp; Finalisasi</button>`
+                      ? `<button class="btn btn-outline btn-sm" disabled style="opacity:0.6; padding: 4px 8px; font-size: 0.75rem;">✓ Terkunci</button>`
+                      : (isSupervisor 
+                          ? `<button class="btn btn-success btn-sm" onclick="finalisasiSatuPenilaian(${p.id})" style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700;">Kunci Nilai</button>`
+                          : `<span class="badge badge-subtle" style="font-size:0.72rem;">Khusus SPV</span>`
+                        )
                     }
                   </td>
                 </tr>

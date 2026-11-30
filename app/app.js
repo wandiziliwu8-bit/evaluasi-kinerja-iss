@@ -2233,7 +2233,152 @@ function getDb() {
 
 function saveDb(db) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  // Sinkronisasi otomatis ke Cloud Firebase
+  syncToCloud(db);
 }
+
+
+/* ==========================================================================
+   FIREBASE REALTIME CLOUD DATABASE SYNC ENGINE
+   Sinkronisasi Otomatis Multi-Device (HP & Komputer/Laptop 100% Real-Time)
+   Database: https://evaluasi-karyawan-iss-default-rtdb.asia-southeast1.firebasedatabase.app/
+   ========================================================================== */
+const FIREBASE_DB_ENDPOINT = 'https://evaluasi-karyawan-iss-default-rtdb.asia-southeast1.firebasedatabase.app/pt_iss_data.json';
+const FIREBASE_TS_ENDPOINT = 'https://evaluasi-karyawan-iss-default-rtdb.asia-southeast1.firebasedatabase.app/pt_iss_data/lastUpdated.json';
+
+let isCloudSyncing = false;
+let localCloudTimestamp = null;
+
+function updateSyncStatusBadge(status) {
+  const badge = document.getElementById('cloud-sync-badge');
+  if (!badge) return;
+
+  if (status === 'syncing') {
+    badge.className = 'sync-badge sync-active';
+    badge.innerHTML = `
+      <span class="sync-dot sync-pulse"></span>
+      <span class="sync-text">Menyinkronkan...</span>
+    `;
+  } else if (status === 'connected') {
+    badge.className = 'sync-badge sync-online';
+    badge.innerHTML = `
+      <span class="sync-dot online"></span>
+      <span class="sync-text">Cloud Terhubung</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 2px;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+    `;
+    badge.title = 'Tersambung ke Google Firebase Realtime Database. Klik untuk sinkronisasi instan.';
+  } else {
+    badge.className = 'sync-badge sync-offline';
+    badge.innerHTML = `
+      <span class="sync-dot offline"></span>
+      <span class="sync-text">Offline</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 2px;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+    `;
+    badge.title = 'Mode offline/lokal. Klik untuk mencoba menghubungkan kembali.';
+  }
+}
+
+// 1. Tarik data dari Cloud Firebase
+async function syncFromCloud(silent = false) {
+  if (isCloudSyncing) return;
+  isCloudSyncing = true;
+  updateSyncStatusBadge('syncing');
+
+  try {
+    const res = await fetch(FIREBASE_DB_ENDPOINT + '?ts=' + Date.now(), {
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const cloudData = await res.json();
+
+    if (cloudData && cloudData.karyawan && Array.isArray(cloudData.karyawan) && cloudData.penilaian) {
+      const localData = getDb();
+      const currentLoggedInUser = localData.currentUser;
+      const currentActiveRole = localData.activeRole;
+      const currentActiveTab = localData.activeTab;
+
+      // Amankan sesi login akun lokal pengguna
+      cloudData.currentUser = currentLoggedInUser;
+      cloudData.activeRole = currentActiveRole;
+      cloudData.activeTab = currentActiveTab;
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudData));
+      localCloudTimestamp = cloudData.lastUpdated;
+
+      updateSyncStatusBadge('connected');
+      if (!silent) {
+        showToast('Data berhasil disinkronkan dari Cloud Database!', 'success');
+        renderApp();
+      } else {
+        const isUserTyping = document.activeElement && 
+          (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT');
+        if (!isUserTyping) {
+          renderApp();
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Sync from cloud notice:', err);
+    updateSyncStatusBadge('offline');
+    if (!silent) {
+      showToast('Koneksi Cloud Database gagal, menggunakan data lokal.', 'warning');
+    }
+  } finally {
+    isCloudSyncing = false;
+  }
+}
+
+// 2. Kirim perubahan data lokal ke Cloud Firebase
+async function syncToCloud(db) {
+  updateSyncStatusBadge('syncing');
+  try {
+    const payload = JSON.parse(JSON.stringify(db));
+    payload.currentUser = null;
+    payload.activeRole = null;
+    payload.activeTab = 'dashboard';
+    payload.lastUpdated = new Date().toISOString();
+    payload.updatedBy = (db.currentUser ? db.currentUser.nama + ' (' + db.currentUser.role + ')' : 'Pengguna') + ' - ' + (window.innerWidth < 768 ? 'Mobile HP' : 'Desktop PC');
+
+    const res = await fetch(FIREBASE_DB_ENDPOINT, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      localCloudTimestamp = payload.lastUpdated;
+      updateSyncStatusBadge('connected');
+    } else {
+      updateSyncStatusBadge('offline');
+    }
+  } catch (err) {
+    console.warn('Sync to cloud error:', err);
+    updateSyncStatusBadge('offline');
+  }
+}
+
+// 3. Pengecekan perubahan berkala (Polling sangat ringan ~50 bytes per cek)
+async function checkCloudUpdates() {
+  if (isCloudSyncing) return;
+  try {
+    const res = await fetch(FIREBASE_TS_ENDPOINT + '?ts=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const remoteTimestamp = await res.json();
+    if (remoteTimestamp && localCloudTimestamp && remoteTimestamp !== localCloudTimestamp) {
+      console.log('Perubahan baru terdeteksi di Cloud Firebase. Menyinkronkan...');
+      await syncFromCloud(true);
+    }
+  } catch (e) {
+    // Diamkan agar tidak mengganggu bila jaringan terputus sejenak
+  }
+}
+
+// Jalankan polling setiap 7 detik dan saat layar fokus kembali
+setInterval(checkCloudUpdates, 7000);
+window.addEventListener('focus', () => {
+  checkCloudUpdates();
+});
+
 
 function formatTanggalIndo(dateStr) {
   if (!dateStr) return '';
@@ -4878,6 +5023,8 @@ function handleSelectPeriodeLaporan(periodeId) {
 // --- INISIALISASI SAAT HALAMAN DIBUKA ---
 document.addEventListener('DOMContentLoaded', () => {
   renderApp();
+  // Tarik data terbaru dari Cloud Firebase
+  syncFromCloud(true);
 });
 
 // ==========================================================================

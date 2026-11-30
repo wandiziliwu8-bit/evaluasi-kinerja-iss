@@ -1980,3 +1980,69 @@ body {
     width: 100% !important;
   }
 }
+
+
+/* ==========================================================================
+   CLOUD REALTIME SYNC BADGE & INDICATORS
+   ========================================================================== */
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+.sync-badge:hover {
+  filter: brightness(0.96);
+  transform: translateY(-1px);
+}
+.sync-online {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+.sync-active {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+.sync-offline {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.sync-dot.online {
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}
+.sync-dot.offline {
+  background-color: #ef4444;
+}
+.sync-pulse {
+  background-color: #3b82f6;
+  animation: pulseSync 1.2s infinite ease-in-out;
+}
+@keyframes pulseSync {
+  0% { transform: scale(0.85); opacity: 0.6; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.85); opacity: 0.6; }
+}
+@media (max-width: 640px) {
+  .sync-badge .sync-text {
+    display: none;
+  }
+  .sync-badge {
+    padding: 6px 8px;
+  }
+}

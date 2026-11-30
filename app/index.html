@@ -126,6 +126,13 @@
       </div>
 
       <div class="nav-right">
+        <!-- Cloud Realtime Sync Badge -->
+        <div id="cloud-sync-badge" class="sync-badge sync-online" onclick="syncFromCloud(false)" title="Tersambung ke Firebase Realtime Database. Klik untuk sinkronkan sekarang.">
+          <span class="sync-dot online"></span>
+          <span class="sync-text">Cloud Terhubung</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 2px;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+        </div>
+
         <div class="user-profile-badge">
           <div class="user-avatar" id="nav-user-avatar">US</div>
           <div class="user-meta">

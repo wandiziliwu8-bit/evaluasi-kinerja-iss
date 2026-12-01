@@ -2418,6 +2418,46 @@ function getCurrentKaryawan(db) {
   return k;
 }
 
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Urutan hierarki jabatan resmi PT ISS: Admin -> Service Supervisor -> Leader Cleaning -> Cleaner
+function getJabatanRank(item) {
+  if (!item) return 99;
+  const role = String(item.role || '').toLowerCase().trim();
+  const label = String(item.roleLabel || item.jabatan || '').toLowerCase().trim();
+
+  if (role === 'admin' || label.includes('admin') || label.includes('hrd')) return 1;
+  if (label.includes('leader') || label.includes('koordinator')) return 3;
+  if (role === 'supervisor' || label.includes('supervisor') || label.includes('spv')) return 2;
+  if (role === 'karyawan' || label.includes('cleaner') || label.includes('cleaning')) return 4;
+  return 5;
+}
+
+function compareByJabatanDanNama(a, b) {
+  const rankA = getJabatanRank(a);
+  const rankB = getJabatanRank(b);
+  if (rankA !== rankB) return rankA - rankB;
+
+  const namaA = String(a && a.nama ? a.nama : '').trim();
+  const namaB = String(b && b.nama ? b.nama : '').trim();
+  return namaA.localeCompare(namaB, 'id', { sensitivity: 'base' });
+}
+
+function getSortedUsers(db) {
+  return [...((db && db.users) || [])].sort(compareByJabatanDanNama);
+}
+
+function getSortedKaryawan(db) {
+  return [...((db && db.karyawan) || [])].sort(compareByJabatanDanNama);
+}
+
 // --- UTILITY KALKULASI & TOAST ---
 function hitungNilaiDanGrade(disiplin, kualitas, tanggungJawab, kerjasama, bobot) {
   const d = Number(disiplin);
@@ -3256,7 +3296,7 @@ function renderDashboardView(role, db) {
             </tr>
           </thead>
           <tbody id="dashboard-rekap-tbody">
-            ${db.karyawan.map((k, idx) => {
+            ${getSortedKaryawan(db).map((k, idx) => {
               const p = periodePenilaian.find(item => item.karyawanId === k.id);
               if (p) {
                 return `
@@ -3358,19 +3398,24 @@ function renderAdminUsersView(db) {
               <th style="width: 50px;">No</th>
               <th>Username / NIK</th>
               <th>Nama Lengkap</th>
-              <th>Hak Akses (Peran)</th>
+              <th>Jabatan &amp; Hak Akses</th>
               <th>Status Karyawan</th>
               <th>Kata Sandi</th>
               <th style="text-align: center;">Aksi</th>
             </tr>
           </thead>
           <tbody id="user-table-tbody">
-            ${db.users.map((u, idx) => `
-              <tr data-nama="${(u.nama || '').toLowerCase()}" data-user="${(u.username || '').toLowerCase()}" data-role="${(u.role || '').toLowerCase()}">
+            ${getSortedUsers(db).map((u, idx) => {
+              const jabatanText = u.roleLabel || (u.role === 'admin' ? 'Admin / HRD' : (u.role === 'supervisor' ? 'Supervisor' : 'Cleaner CS'));
+              return `
+              <tr data-nama="${escapeHtml((u.nama || '').toLowerCase())}" data-user="${escapeHtml((u.username || '').toLowerCase())}" data-role="${escapeHtml((u.role + ' ' + jabatanText).toLowerCase())}">
                 <td>${idx + 1}</td>
-                <td><code>${u.username}</code></td>
-                <td><strong>${u.nama}</strong></td>
-                <td><span class="role-tag role-${u.role}">${u.role.toUpperCase()}</span></td>
+                <td><code>${escapeHtml(u.username)}</code></td>
+                <td><strong>${escapeHtml(u.nama)}</strong></td>
+                <td>
+                  <span class="role-tag role-${u.role}">${escapeHtml((u.role || '').toUpperCase())}</span>
+                  <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; font-weight: 500;">${escapeHtml(jabatanText)}</div>
+                </td>
                 <td>
                   <span class="badge ${u.status === 'Tetap' ? 'badge-success' : 'badge-warning'}">
                     ${u.status || 'Tetap'}
@@ -3393,7 +3438,8 @@ function renderAdminUsersView(db) {
                   ` : ''}
                 </td>
               </tr>
-            `).join('')}
+            `;
+            }).join('')}
           </tbody>
         </table>
       </div>
@@ -3434,7 +3480,7 @@ function renderAdminKaryawanView(db) {
             </tr>
           </thead>
           <tbody>
-            ${db.karyawan.map((k, idx) => `
+            ${getSortedKaryawan(db).map((k, idx) => `
               <tr>
                 <td>${idx + 1}</td>
                 <td><code>${k.nik}</code></td>
@@ -3647,8 +3693,8 @@ function renderSpvInputView(db) {
           <div class="form-group">
             <label class="form-label">Pilih Karyawan Cleaning Service</label>
             <select id="select-karyawan" class="form-input">
-              ${db.karyawan.map(k => `
-                <option value="${k.id}">${k.nik} - ${k.nama}</option>
+              ${getSortedKaryawan(db).map(k => `
+                <option value="${k.id}">${k.nama} (${k.nik}) &bull; ${k.jabatan || 'Cleaner'}</option>
               `).join('')}
             </select>
           </div>
@@ -3869,6 +3915,13 @@ function renderSpvFinalisasiView(db) {
   const currentUser = db.currentUser || {};
   const isSupervisor = (currentUser.role === 'supervisor');
   const totalFeedback = db.penilaian.filter(p => p.feedbackKaryawan).length;
+  const sortedPenilaian = [...(db.penilaian || [])].sort((a, b) => {
+    const pDiff = (a.periodeId || 0) - (b.periodeId || 0);
+    if (pDiff !== 0) return pDiff;
+    const kA = (db.karyawan || []).find(item => item.id === a.karyawanId) || {};
+    const kB = (db.karyawan || []).find(item => item.id === b.karyawanId) || {};
+    return compareByJabatanDanNama(kA, kB);
+  });
 
   return `
     <div class="page-header">
@@ -3906,7 +3959,7 @@ function renderSpvFinalisasiView(db) {
             </tr>
           </thead>
           <tbody>
-            ${db.penilaian.map((p, idx) => {
+            ${sortedPenilaian.map((p, idx) => {
               const k = db.karyawan.find(item => item.id === p.karyawanId) || {};
               return `
                 <tr>
@@ -4104,7 +4157,7 @@ function renderLaporanView(db) {
             </tr>
           </thead>
           <tbody>
-            ${db.karyawan.map((k, idx) => {
+            ${getSortedKaryawan(db).map((k, idx) => {
               const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
               if (p) {
                 return `
@@ -4774,11 +4827,14 @@ function saveEditUser() {
     return;
   }
 
+  const prevRole = u.role;
   u.nama = nama;
   u.username = username;
   u.nik = username;
   u.role = role;
-  u.roleLabel = role === 'admin' ? 'Admin / HRD' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner CS');
+  if (prevRole !== role || !u.roleLabel) {
+    u.roleLabel = role === 'admin' ? 'Admin / HRD' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner CS');
+  }
   u.status = status;
   if (newPass) {
     u.password = newPass;
@@ -5057,7 +5113,9 @@ function eksporLaporanExcel() {
       ['NO', 'NIK ISS', 'NAMA LENGKAP KARYAWAN', 'JABATAN', 'DISIPLIN (20%)', 'KUALITAS (35%)', 'TGG JWB (25%)', 'KERJASAMA (20%)', 'NILAI AKHIR', 'GRADE', 'PREDIKAT', 'STATUS']
     ];
 
-    db.karyawan.forEach((k, idx) => {
+    const sortedKaryawan = getSortedKaryawan(db);
+
+    sortedKaryawan.forEach((k, idx) => {
       const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
       if (p) {
         wsData.push([
@@ -5134,7 +5192,7 @@ function eksporLaporanExcel() {
   csvContent += `"Total Karyawan:","${db.karyawan.length} Personil CS","Unit Kerja:","PEMDA Tangerang Selatan"\n\n`;
   csvContent += `"NO","NIK ISS","NAMA LENGKAP KARYAWAN","JABATAN","DISIPLIN (20%)","KUALITAS (35%)","TGG JWB (25%)","KERJASAMA (20%)","NILAI AKHIR","GRADE","PREDIKAT","STATUS"\n`;
 
-  db.karyawan.forEach((k, idx) => {
+  getSortedKaryawan(db).forEach((k, idx) => {
     const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
     if (p) {
       csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner CS'}",${p.skorDisiplin},${p.skorKualitas},${p.skorTanggungJawab},${p.skorKerjasama},"${p.nilaiAkhir.toFixed(2)}","${p.grade}","${p.kategori}","${p.status}"\n`;
@@ -5163,7 +5221,7 @@ function eksporLaporanWord() {
   const tglCetak = formatTanggalSekarangIndo();
   
   let rowsHtml = '';
-  db.karyawan.forEach((k, idx) => {
+  getSortedKaryawan(db).forEach((k, idx) => {
     const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
     if (p) {
       rowsHtml += `
@@ -5369,7 +5427,7 @@ function eksporLaporanGambar() {
   }
   
   // Data Baris Karyawan
-  db.karyawan.forEach((k, r) => {
+  getSortedKaryawan(db).forEach((k, r) => {
     const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
     const rowY = startY + ((r + 1) * rowHeight);
     

@@ -2337,11 +2337,11 @@ body {
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="edit-user-role">Hak Akses (Peran Sistem)</label>
+          <label class="form-label" for="edit-user-role">Jabatan &amp; Hak Akses</label>
           <select id="edit-user-role" class="form-input">
-            <option value="admin">Administrator (HRD)</option>
-            <option value="supervisor">Supervisor Operasional</option>
-            <option value="karyawan">Petugas Cleaning Service</option>
+            <option value="admin">Admin</option>
+            <option value="supervisor">Supervisor</option>
+            <option value="karyawan">Cleaner</option>
           </select>
         </div>
 
@@ -2387,11 +2387,11 @@ body {
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="add-user-role">Hak Akses (Peran)</label>
+          <label class="form-label" for="add-user-role">Jabatan &amp; Hak Akses</label>
           <select id="add-user-role" class="form-input">
-            <option value="karyawan">Petugas Cleaning Service</option>
-            <option value="supervisor">Supervisor Operasional</option>
-            <option value="admin">Administrator (HRD)</option>
+            <option value="karyawan">Cleaner</option>
+            <option value="supervisor">Supervisor</option>
+            <option value="admin">Admin</option>
           </select>
         </div>
 
@@ -4709,10 +4709,14 @@ function getDb() {
   }
 }
 
+function saveLocalDbOnly(db) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+}
+
 function saveDb(db) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   // Sinkronisasi otomatis ke Cloud Firebase
-  syncToCloud(db);
+  pendingCloudSyncPromise = syncToCloud(db);
 }
 
 
@@ -4726,6 +4730,7 @@ const FIREBASE_TS_ENDPOINT = 'https://evaluasi-karyawan-iss-default-rtdb.asia-so
 
 let isCloudSyncing = false;
 let localCloudTimestamp = null;
+let pendingCloudSyncPromise = null;
 
 function updateSyncStatusBadge(status) {
   const badge = document.getElementById('cloud-sync-badge');
@@ -4857,6 +4862,28 @@ window.addEventListener('focus', () => {
   checkCloudUpdates();
 });
 
+async function syncBeforeLogin() {
+  try {
+    if (pendingCloudSyncPromise) {
+      await Promise.race([pendingCloudSyncPromise, new Promise(r => setTimeout(r, 2500))]);
+      return;
+    }
+    await Promise.race([
+      (async () => {
+        const tsRes = await fetch(FIREBASE_TS_ENDPOINT + '?ts=' + Date.now(), { cache: 'no-store' });
+        if (!tsRes.ok) return;
+        const remoteTs = await tsRes.json();
+        if (!localCloudTimestamp || (remoteTs && remoteTs !== localCloudTimestamp)) {
+          await syncFromCloud(true);
+        }
+      })(),
+      new Promise(r => setTimeout(r, 2500))
+    ]);
+  } catch (e) {
+    // Tetap izinkan login menggunakan cache lokal jika offline
+  }
+}
+
 
 function formatTanggalIndo(dateStr) {
   if (!dateStr) return '';
@@ -4905,17 +4932,56 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-// Urutan hierarki jabatan resmi PT ISS: Admin -> Service Supervisor -> Leader Cleaning -> Cleaner
+function getRoleDisplayLabel(role) {
+  if (role === 'admin') return 'ADMIN';
+  if (role === 'supervisor') return 'SUPERVISOR';
+  return 'CLEANER';
+}
+
+function findLinkedKaryawan(db, user, prevHints) {
+  const list = (db && db.karyawan) || [];
+  if (!user) return null;
+  if (user.karyawanId) {
+    const byId = list.find(item => Number(item.id) === Number(user.karyawanId));
+    if (byId) return byId;
+  }
+  const candidates = [
+    prevHints && prevHints.prevNik,
+    prevHints && prevHints.prevUsername,
+    user.nik,
+    user.username
+  ].filter(Boolean).map(v => String(v).toLowerCase().trim());
+
+  for (const cand of candidates) {
+    const byNik = list.find(item =>
+      (item.nik && String(item.nik).toLowerCase().trim() === cand) ||
+      (item.username && String(item.username).toLowerCase().trim() === cand)
+    );
+    if (byNik) return byNik;
+  }
+
+  const nameCandidates = [
+    prevHints && prevHints.prevNama,
+    user.nama
+  ].filter(Boolean).map(v => String(v).toLowerCase().trim());
+
+  for (const n of nameCandidates) {
+    const byName = list.find(item => item.nama && String(item.nama).toLowerCase().trim() === n);
+    if (byName) return byName;
+  }
+  return null;
+}
+
+// Urutan hierarki jabatan resmi PT ISS: Admin -> Supervisor -> Cleaner
 function getJabatanRank(item) {
   if (!item) return 99;
   const role = String(item.role || '').toLowerCase().trim();
-  const label = String(item.roleLabel || item.jabatan || '').toLowerCase().trim();
+  const label = String(item.jabatan || item.roleLabel || '').toLowerCase().trim();
 
   if (role === 'admin' || label.includes('admin') || label.includes('hrd')) return 1;
-  if (label.includes('leader') || label.includes('koordinator')) return 3;
-  if (role === 'supervisor' || label.includes('supervisor') || label.includes('spv')) return 2;
-  if (role === 'karyawan' || label.includes('cleaner') || label.includes('cleaning')) return 4;
-  return 5;
+  if (role === 'supervisor' || label.includes('supervisor') || label.includes('spv') || label.includes('leader')) return 2;
+  if (role === 'karyawan' || label.includes('cleaner') || label.includes('cleaning')) return 3;
+  return 4;
 }
 
 function compareByJabatanDanNama(a, b) {
@@ -4996,7 +5062,7 @@ function showToast(message, type = 'success') {
 }
 
 // --- PROSES LOGIN OTOMATIS BERDASARKAN NIK / USERNAME + KATA SANDI ---
-function handleLogin(e) {
+async function handleLogin(e) {
   if (e) e.preventDefault();
   const roleSelect = document.getElementById('login-role');
   const usernameInput = document.getElementById('username');
@@ -5021,31 +5087,90 @@ function handleLogin(e) {
     return;
   }
 
+  // Pastikan data kredensial terbaru dari Cloud Firebase sudah ditarik sebelum verifikasi
+  await syncBeforeLogin();
+
   const db = getDb();
   let matchedUser = null;
   let expectedPassword = '';
 
-  // 1. Cek Administrator / HRD
-  if (!selectedRole || selectedRole === 'admin') {
-    if (inputVal === 'admin' || inputVal === 'iss-adm-01' || inputVal === 'administrator' || inputVal.includes('admin') || inputVal.includes('hrd')) {
-      const u = db.users.find(x => x.role === 'admin');
-      matchedUser = u;
-      expectedPassword = u ? (u.password || 'admin') : 'admin';
+  const buildMatchedKaryawan = (kObj, uObj) => {
+    const targetK = kObj || {};
+    const targetU = uObj || {};
+    const activePassword = targetU.password || targetK.password || targetU.nik || targetU.username || targetK.nik || '';
+    return {
+      user: {
+        id: targetU.id || (100 + (targetK.id || 0)),
+        username: targetU.username || targetK.nik,
+        nik: targetU.nik || targetK.nik,
+        role: 'karyawan',
+        nama: targetU.nama || targetK.nama,
+        karyawanId: targetU.karyawanId || targetK.id,
+        unit: (targetK.gedung || 'Gedung Pemda') + ' (' + (targetK.shift || 'Shift Pagi') + ')',
+        password: activePassword
+      },
+      pass: activePassword
+    };
+  };
+
+  // 1. PRIORITAS UTAMA: Cocokkan persis (exact) username atau NIK pada db.users
+  const exactUser = db.users.find(x =>
+    (!selectedRole || x.role === selectedRole) &&
+    ((x.username && x.username.toLowerCase() === inputVal) ||
+     (x.nik && x.nik.toLowerCase() === inputVal))
+  );
+
+  if (exactUser) {
+    if (exactUser.role === 'karyawan') {
+      const linkedK = findLinkedKaryawan(db, exactUser);
+      const built = buildMatchedKaryawan(linkedK, exactUser);
+      matchedUser = built.user;
+      expectedPassword = built.pass;
+    } else {
+      matchedUser = exactUser;
+      expectedPassword = exactUser.password || exactUser.username || exactUser.nik || (exactUser.role === 'admin' ? 'admin' : '');
     }
   }
 
-  // 2. Cek Supervisor (Sayuti atau Ayu Anastasya Astuti)
-  if (!matchedUser && (!selectedRole || selectedRole === 'supervisor')) {
-    let spv = db.users.find(x => x.role === 'supervisor' && (x.nik.toLowerCase() === inputVal || x.username.toLowerCase() === inputVal));
-    if (!spv) {
-      spv = db.users.find(x => {
-        if (x.role !== 'supervisor') return false;
-        const words = x.nama.toLowerCase().split(/\s+/);
-        return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
-      });
+  // 2. Cocokkan persis NIK / username pada db.karyawan (jika belum terdaftar di db.users)
+  if (!matchedUser && (!selectedRole || selectedRole === 'karyawan')) {
+    const exactK = db.karyawan.find(x =>
+      (x.nik && x.nik.toLowerCase() === inputVal) ||
+      (x.username && x.username.toLowerCase() === inputVal)
+    );
+    if (exactK) {
+      const linkedU = db.users.find(x =>
+        x.role === 'karyawan' &&
+        (x.karyawanId === exactK.id ||
+         (x.nik && x.nik.toLowerCase() === String(exactK.nik).toLowerCase()) ||
+         (x.nama && exactK.nama && x.nama.toLowerCase() === exactK.nama.toLowerCase()))
+      );
+      const built = buildMatchedKaryawan(exactK, linkedU);
+      matchedUser = built.user;
+      expectedPassword = built.pass;
     }
+  }
+
+  // 3. Fallback Admin shortcut
+  if (!matchedUser && (!selectedRole || selectedRole === 'admin')) {
+    if (inputVal === 'admin' || inputVal === 'iss-adm-01' || inputVal === 'administrator') {
+      const u = db.users.find(x => x.role === 'admin');
+      if (u) {
+        matchedUser = u;
+        expectedPassword = u.password || u.username || 'admin';
+      }
+    }
+  }
+
+  // 4. Fallback pencarian berdasarkan nama untuk Supervisor
+  if (!matchedUser && (!selectedRole || selectedRole === 'supervisor')) {
+    let spv = db.users.find(x => {
+      if (x.role !== 'supervisor' || !x.nama) return false;
+      const words = x.nama.toLowerCase().split(/\s+/);
+      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+    });
     if (!spv) {
-      spv = db.users.find(x => x.role === 'supervisor' && x.nama.toLowerCase().includes(inputVal));
+      spv = db.users.find(x => x.role === 'supervisor' && x.nama && x.nama.toLowerCase().includes(inputVal));
     }
     if (spv) {
       matchedUser = spv;
@@ -5053,48 +5178,30 @@ function handleLogin(e) {
     }
   }
 
-  // 3. Cek Karyawan / Cleaning Service Lapangan (34 Petugas Lapangan)
+  // 5. Fallback pencarian berdasarkan nama untuk Karyawan / Cleaner
   if (!matchedUser && (!selectedRole || selectedRole === 'karyawan')) {
-    let k = db.karyawan.find(x => x.nik.toLowerCase() === inputVal);
-    if (!k) {
-      k = db.karyawan.find(x => {
-        const words = x.nama.toLowerCase().split(/\s+/);
-        return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
-      });
+    let uByName = db.users.find(x => {
+      if (x.role !== 'karyawan' || !x.nama) return false;
+      const words = x.nama.toLowerCase().split(/\s+/);
+      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+    });
+    let kByName = db.karyawan.find(x => {
+      if (!x.nama) return false;
+      const words = x.nama.toLowerCase().split(/\s+/);
+      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+    });
+    if (!uByName && !kByName) {
+      uByName = db.users.find(x => x.role === 'karyawan' && x.nama && x.nama.toLowerCase().includes(inputVal));
+      kByName = db.karyawan.find(x => x.nama && x.nama.toLowerCase().includes(inputVal));
     }
-    if (!k) {
-      k = db.karyawan.find(x => x.nama.toLowerCase().includes(inputVal));
-    }
-    // Cek juga di tabel users jika akun karyawan terdaftar di users
-    let uKaryawan = db.users.find(x => x.role === 'karyawan' && (x.nik.toLowerCase() === inputVal || (x.username && x.username.toLowerCase() === inputVal)));
-    if (!k && uKaryawan && uKaryawan.karyawanId) {
-      k = db.karyawan.find(x => x.id === uKaryawan.karyawanId);
-    }
-    if (k && !uKaryawan) {
-      uKaryawan = db.users.find(x => x.role === 'karyawan' && (x.nik === k.nik || x.karyawanId === k.id || (x.nama && x.nama.toLowerCase() === k.nama.toLowerCase())));
-    }
-    if (k || uKaryawan) {
-      const targetK = k || {};
-      // Prioritaskan kata sandi yang telah diubah di db.karyawan atau db.users
-      let activePassword = '';
-      if (k && k.password) {
-        activePassword = k.password;
-      } else if (uKaryawan && uKaryawan.password) {
-        activePassword = uKaryawan.password;
-      } else {
-        activePassword = targetK.nik || (uKaryawan && uKaryawan.nik);
+    if (uByName || kByName) {
+      if (uByName && !kByName) kByName = findLinkedKaryawan(db, uByName);
+      if (kByName && !uByName) {
+        uByName = db.users.find(x => x.role === 'karyawan' && (x.karyawanId === kByName.id || x.nik === kByName.nik));
       }
-      matchedUser = {
-        id: uKaryawan ? uKaryawan.id : (100 + targetK.id),
-        username: targetK.nik || (uKaryawan && uKaryawan.username),
-        nik: targetK.nik || (uKaryawan && uKaryawan.nik),
-        role: 'karyawan',
-        nama: targetK.nama || (uKaryawan && uKaryawan.nama),
-        karyawanId: targetK.id || (uKaryawan && uKaryawan.karyawanId),
-        unit: (targetK.gedung || 'Gedung Pemda') + ' (' + (targetK.shift || 'Shift Pagi') + ')',
-        password: activePassword
-      };
-      expectedPassword = activePassword;
+      const built = buildMatchedKaryawan(kByName, uByName);
+      matchedUser = built.user;
+      expectedPassword = built.pass;
     }
   }
 
@@ -5103,31 +5210,28 @@ function handleLogin(e) {
     if (errorAlert) errorAlert.classList.add('show');
     if (usernameInput) usernameInput.classList.add('is-invalid');
     if (errorDesc) {
-      errorDesc.innerHTML = 'Akun atau NIK "<b>' + usernameInput.value + '</b>" tidak terdaftar di sistem.<br><small style="color:var(--text-muted)">Pastikan NIK atau Username yang Anda masukkan sudah benar.</small>';
+      errorDesc.innerHTML = 'Akun atau NIK "<b>' + escapeHtml(usernameInput.value) + '</b>" tidak terdaftar di sistem.<br><small style="color:var(--text-muted)">Pastikan NIK atau Username yang Anda masukkan sudah benar.</small>';
     }
     return;
   }
 
-  // Verifikasi Kata Sandi:
-  // HANYA kata sandi aktif/terbaru yang tersimpan di sistem yang sah.
-  // Jika kata sandi telah diubah, maka HANYA kata sandi baru yang dapat digunakan.
-  // Kata sandi lama (maupun NIK lama) TIDAK DAPAT digunakan lagi.
+  // Verifikasi Kata Sandi
   const isPassValid = (password === expectedPassword);
 
   if (!isPassValid) {
     if (errorAlert) errorAlert.classList.add('show');
     if (passwordInput) passwordInput.classList.add('is-invalid');
     if (errorDesc) {
-      errorDesc.innerHTML = 'Kata sandi salah untuk akun <b>' + matchedUser.nama + '</b>.<br><small style="color:var(--text-muted)">Harap gunakan kata sandi baru Anda. Kata sandi lama sudah tidak dapat digunakan.</small>';
+      errorDesc.innerHTML = 'Kata sandi salah untuk akun <b>' + escapeHtml(matchedUser.nama) + '</b>.<br><small style="color:var(--text-muted)">Harap gunakan kata sandi terbaru Anda.</small>';
     }
     return;
   }
 
-  // Login berhasil
+  // Login berhasil (simpan sesi lokal saja tanpa menimpa Cloud Firebase)
   db.currentUser = matchedUser;
   db.activeRole = matchedUser.role;
   db.activeTab = (matchedUser.role === 'karyawan') ? 'karyawan-scorecard' : 'dashboard';
-  saveDb(db);
+  saveLocalDbOnly(db);
 
   showToast('Berhasil masuk sebagai ' + matchedUser.nama, 'success');
   renderApp();
@@ -5137,7 +5241,7 @@ function handleLogout() {
   const db = getDb();
   db.currentUser = null;
   db.activeRole = null;
-  saveDb(db);
+  saveLocalDbOnly(db);
   showToast('Anda telah keluar dari sistem.', 'info');
   renderApp();
 }
@@ -5201,7 +5305,7 @@ function closeMobileSidebar() {
 function switchTab(tabId) {
   const db = getDb();
   db.activeTab = tabId;
-  saveDb(db);
+  saveLocalDbOnly(db);
   if (db.currentUser) {
     renderSidebar(db.currentUser.role);
   }
@@ -5242,7 +5346,7 @@ function renderApp() {
   if (avatarEl) avatarEl.innerText = user.nama.charAt(0);
   if (roleEl) {
     roleEl.className = 'role-tag role-' + user.role;
-    roleEl.innerText = user.role.toUpperCase();
+    roleEl.innerText = getRoleDisplayLabel(user.role);
   }
 
   renderSidebar(user.role);
@@ -5365,7 +5469,7 @@ function renderGantiSandiView(db) {
 
       <div style="background: var(--bg-subtle); padding: 14px 16px; border-radius: var(--radius-md); margin-bottom: 20px; font-size: 0.84rem; color: var(--text-secondary); border-left: 4px solid var(--iss-navy);">
         Nama Pengguna: <strong>${user.nama}</strong><br>
-        Jabatan: <strong>${(user.roleLabel || user.role).toUpperCase()}</strong>
+        Jabatan: <strong>${getRoleDisplayLabel(user.role)}</strong>
       </div>
 
       <!-- Alert Box Notifikasi Validasi & Hasil Langsung di Form -->
@@ -5490,10 +5594,15 @@ function handleProsesGantiSandi(e) {
     const targetUser = db.users.find(u => (user.nik && u.nik === user.nik) || (user.id && u.id === user.id) || (user.username && u.username === user.username));
     if (targetUser && targetUser.password) currentSavedPass = targetUser.password;
   } else {
-    const targetK = db.karyawan.find(k => (user.karyawanId && k.id === user.karyawanId) || (user.nik && k.nik === user.nik));
-    const targetU = db.users.find(u => (user.nik && u.nik === user.nik) || (user.karyawanId && u.karyawanId === user.karyawanId));
-    if (targetK && targetK.password) currentSavedPass = targetK.password;
-    else if (targetU && targetU.password) currentSavedPass = targetU.password;
+    const targetK = findLinkedKaryawan(db, user);
+    const targetU = db.users.find(u =>
+      (user.id && u.id === user.id) ||
+      (user.username && u.username === user.username) ||
+      (user.nik && u.nik === user.nik) ||
+      (user.karyawanId && u.karyawanId === user.karyawanId)
+    );
+    if (targetU && targetU.password) currentSavedPass = targetU.password;
+    else if (targetK && targetK.password) currentSavedPass = targetK.password;
   }
 
   // 3. Verifikasi kata sandi saat ini
@@ -5554,12 +5663,13 @@ function handleProsesGantiSandi(e) {
 
   // Jika belum ada di db.users (misalnya karyawan lapangan), tambahkan ke db.users
   if (!userUpdated && user.role === 'karyawan') {
+    const nextUserId = db.users.length > 0 ? Math.max(...db.users.map(x => Number(x.id) || 0)) + 1 : 1;
     db.users.push({
-      id: db.users.length + 1,
+      id: nextUserId,
       username: user.nik,
       nik: user.nik,
       role: 'karyawan',
-      roleLabel: 'Cleaner CS',
+      roleLabel: 'Cleaner',
       nama: user.nama,
       status: user.status || 'Tetap',
       karyawanId: user.karyawanId,
@@ -5881,15 +5991,14 @@ function renderAdminUsersView(db) {
           </thead>
           <tbody id="user-table-tbody">
             ${getSortedUsers(db).map((u, idx) => {
-              const jabatanText = u.roleLabel || (u.role === 'admin' ? 'Admin / HRD' : (u.role === 'supervisor' ? 'Supervisor' : 'Cleaner CS'));
+              const roleDisplay = getRoleDisplayLabel(u.role);
               return `
-              <tr data-nama="${escapeHtml((u.nama || '').toLowerCase())}" data-user="${escapeHtml((u.username || '').toLowerCase())}" data-role="${escapeHtml((u.role + ' ' + jabatanText).toLowerCase())}">
+              <tr data-nama="${escapeHtml((u.nama || '').toLowerCase())}" data-user="${escapeHtml((u.username || '').toLowerCase())}" data-role="${escapeHtml((u.role + ' ' + roleDisplay).toLowerCase())}">
                 <td>${idx + 1}</td>
                 <td><code>${escapeHtml(u.username)}</code></td>
                 <td><strong>${escapeHtml(u.nama)}</strong></td>
                 <td>
-                  <span class="role-tag role-${u.role}">${escapeHtml((u.role || '').toUpperCase())}</span>
-                  <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; font-weight: 500;">${escapeHtml(jabatanText)}</div>
+                  <span class="role-tag role-${u.role}">${roleDisplay}</span>
                 </td>
                 <td>
                   <span class="badge ${u.status === 'Tetap' ? 'badge-success' : 'badge-warning'}">
@@ -6960,7 +7069,8 @@ function openAddKaryawanModal() {
   const status = confirm('Apakah Karyawan Tetap? (Klik OK untuk Tetap, Batal untuk Kontrak)') ? 'Tetap' : 'Kontrak';
 
   const db = getDb();
-  const kId = db.karyawan.length + 1;
+  const kId = db.karyawan.length > 0 ? Math.max(...db.karyawan.map(x => Number(x.id) || 0)) + 1 : 1;
+  const uId = db.users.length > 0 ? Math.max(...db.users.map(x => Number(x.id) || 0)) + 1 : 1;
   db.karyawan.push({
     id: kId,
     nik: nik,
@@ -6970,11 +7080,11 @@ function openAddKaryawanModal() {
     password: nik
   });
   db.users.push({
-    id: db.users.length + 1,
+    id: uId,
     username: nik,
     nik: nik,
     role: 'karyawan',
-    roleLabel: 'Cleaner CS',
+    roleLabel: 'Cleaner',
     nama: nama,
     status: status,
     karyawanId: kId,
@@ -7224,19 +7334,19 @@ function saveAddUser() {
   }
 
   const db = getDb();
-  if (db.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+  if (db.users.some(u => (u.username && u.username.toLowerCase() === username.toLowerCase()) || (u.nik && u.nik.toLowerCase() === username.toLowerCase()))) {
     showToast('Username / NIK sudah terdaftar!', 'danger');
     return;
   }
 
-  const newId = db.users.length + 1;
+  const newId = db.users.length > 0 ? Math.max(...db.users.map(u => Number(u.id) || 0)) + 1 : 1;
   const newUser = {
     id: newId,
     username: username,
     nik: username,
     nama: nama,
     role: role,
-    roleLabel: role === 'admin' ? 'Admin / HRD' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner CS'),
+    roleLabel: role === 'admin' ? 'Admin' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner'),
     status: status,
     password: pass
   };
@@ -7245,11 +7355,12 @@ function saveAddUser() {
 
   // Jika karyawan, masukkan juga ke db.karyawan
   if (role === 'karyawan') {
-    const kId = db.karyawan.length + 1;
+    const kId = db.karyawan.length > 0 ? Math.max(...db.karyawan.map(k => Number(k.id) || 0)) + 1 : 1;
     newUser.karyawanId = kId;
     db.karyawan.push({
       id: kId,
       nik: username,
+      username: username,
       nama: nama,
       jabatan: 'Cleaner',
       status: status,
@@ -7302,37 +7413,58 @@ function saveEditUser() {
     return;
   }
 
-  const prevRole = u.role;
+  // Cegah duplikasi username dengan pengguna lain
+  const duplicateUser = db.users.find(x =>
+    x.id !== id &&
+    ((x.username && x.username.toLowerCase() === username.toLowerCase()) ||
+     (x.nik && x.nik.toLowerCase() === username.toLowerCase()))
+  );
+  if (duplicateUser) {
+    showToast(`Username / NIK "${username}" sudah digunakan oleh ${duplicateUser.nama}!`, 'danger');
+    return;
+  }
+
+  // Simpan identitas lama sebelum diubah untuk mencocokkan record di db.karyawan
+  const prevNik = u.nik;
+  const prevUsername = u.username;
+  const prevNama = u.nama;
+
   u.nama = nama;
   u.username = username;
   u.nik = username;
   u.role = role;
-  if (prevRole !== role || !u.roleLabel) {
-    u.roleLabel = role === 'admin' ? 'Admin / HRD' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner CS');
-  }
+  u.roleLabel = role === 'admin' ? 'Admin' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner');
   u.status = status;
   if (newPass) {
     u.password = newPass;
   }
 
-  // Sinkronkan ke db.karyawan jika ini karyawan
-  if (u.karyawanId) {
-    const k = db.karyawan.find(item => item.id === u.karyawanId);
-    if (k) {
-      k.nama = nama;
-      k.nik = username;
-      k.status = status;
-      if (newPass) k.password = newPass;
+  // Sinkronkan secara menyeluruh ke db.karyawan
+  const linkedK = findLinkedKaryawan(db, u, { prevNik, prevUsername, prevNama });
+  if (linkedK) {
+    linkedK.nama = nama;
+    linkedK.nik = username;
+    linkedK.username = username;
+    linkedK.status = status;
+    linkedK.jabatan = role === 'admin' ? 'Admin' : (role === 'supervisor' ? 'Supervisor' : 'Cleaner');
+    if (newPass) {
+      linkedK.password = newPass;
+    } else if (u.password) {
+      linkedK.password = u.password;
     }
-  } else {
-    // Cari berdasarkan NIK
-    const k = db.karyawan.find(item => item.nik === username || item.nik === u.nik);
-    if (k) {
-      k.nama = nama;
-      k.nik = username;
-      k.status = status;
-      if (newPass) k.password = newPass;
-    }
+    u.karyawanId = linkedK.id;
+  } else if (role === 'karyawan') {
+    const newKId = db.karyawan.length > 0 ? Math.max(...db.karyawan.map(x => Number(x.id) || 0)) + 1 : 1;
+    db.karyawan.push({
+      id: newKId,
+      nik: username,
+      username: username,
+      nama: nama,
+      jabatan: 'Cleaner',
+      status: status,
+      password: u.password || username
+    });
+    u.karyawanId = newKId;
   }
 
   // Jika mengedit akun yang sedang login
@@ -7352,20 +7484,22 @@ function promptChangeUserPassword(userId) {
   const u = db.users.find(x => x.id === userId);
   if (!u) return;
 
-  const newPass = prompt(`Masukkan Kata Sandi Baru untuk ${u.nama} (NIK: ${u.username}):`, u.password || u.nik);
+  const newPass = prompt(`Masukkan Kata Sandi Baru untuk ${u.nama} (Username/NIK: ${u.username}):`, u.password || u.nik);
   if (!newPass || !newPass.trim()) return;
 
-  u.password = newPass.trim();
-  if (u.karyawanId) {
-    const k = db.karyawan.find(item => item.id === u.karyawanId);
-    if (k) k.password = newPass.trim();
+  const cleanPass = newPass.trim();
+  u.password = cleanPass;
+  const linkedK = findLinkedKaryawan(db, u);
+  if (linkedK) {
+    linkedK.password = cleanPass;
+    u.karyawanId = linkedK.id;
   }
   if (db.currentUser && db.currentUser.id === u.id) {
-    db.currentUser.password = newPass.trim();
+    db.currentUser.password = cleanPass;
   }
 
   saveDb(db);
-  showToast(`Kata sandi untuk ${u.nama} berhasil diubah ke: ${newPass.trim()}`, 'success');
+  showToast(`Kata sandi untuk ${u.nama} berhasil diubah dan disinkronkan!`, 'success');
   renderContent();
 }
 

@@ -2910,9 +2910,6 @@ function renderSidebar(role) {
       <li class="sidebar-item ${db.activeTab === 'admin-users' ? 'active' : ''}" onclick="switchTab('admin-users')">
         <span class="item-icon">${NAV_ICONS.users}</span> <span>Kelola Data Pengguna</span>
       </li>
-      <li class="sidebar-item ${db.activeTab === 'admin-karyawan' ? 'active' : ''}" onclick="switchTab('admin-karyawan')">
-        <span class="item-icon">${NAV_ICONS.karyawan}</span> <span>Data 41 Karyawan CS</span>
-      </li>
       <li class="sidebar-item ${db.activeTab === 'admin-bobot' ? 'active' : ''}" onclick="switchTab('admin-bobot')">
         <span class="item-icon">${NAV_ICONS.bobot}</span> <span>Skala &amp; Bobot Aspek</span>
       </li>
@@ -3239,10 +3236,13 @@ function renderContent() {
 
   if (tab === 'dashboard') {
     contentArea.innerHTML = renderDashboardView(role, db);
-  } else if (tab === 'admin-users') {
+  } else if (tab === 'admin-users' || tab === 'admin-karyawan') {
+    if (tab === 'admin-karyawan') {
+      db.activeTab = 'admin-users';
+      saveLocalDbOnly(db);
+      renderSidebar(role);
+    }
     contentArea.innerHTML = renderAdminUsersView(db);
-  } else if (tab === 'admin-karyawan') {
-    contentArea.innerHTML = renderAdminKaryawanView(db);
   } else if (tab === 'admin-bobot') {
     contentArea.innerHTML = renderAdminBobotView(db);
   } else if (tab === 'admin-periode') {
@@ -3561,68 +3561,7 @@ function renderAdminUsersView(db) {
 }
 
 // ==========================================================================
-// 3. KELOLA KARYAWAN CS (ADMIN)
-// ==========================================================================
-function renderAdminKaryawanView(db) {
-  return `
-    <div class="page-header">
-      <div class="page-title-group">
-        <h2>Data 41 Karyawan Cleaning Service</h2>
-        <p>Master Data Petugas Kebersihan PT ISS Indonesia Area Unit Pemda Tangerang Selatan</p>
-      </div>
-      <div>
-        <button class="btn btn-primary btn-sm" onclick="openAddKaryawanModal()">+ Tambah Karyawan Baru</button>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <div class="panel-title">Daftar Petugas Kebersihan PT ISS</div>
-        <span class="panel-badge">${db.karyawan.length} Petugas</span>
-      </div>
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 50px;">No</th>
-              <th>NIK ISS</th>
-              <th>Nama Petugas</th>
-              <th>Jabatan</th>
-              <th>Status Karyawan</th>
-              <th style="text-align: center;">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${getSortedKaryawan(db).map((k, idx) => `
-              <tr>
-                <td>${idx + 1}</td>
-                <td><code>${k.nik}</code></td>
-                <td><strong>${k.nama}</strong></td>
-                <td>${k.jabatan || 'Cleaner'}</td>
-                <td>
-                  <span class="badge ${k.status === 'Tetap' ? 'badge-success' : 'badge-warning'}">
-                    ${k.status || 'Tetap'}
-                  </span>
-                </td>
-                <td style="text-align: center;">
-                  <button class="btn btn-outline btn-sm" onclick="openEditKaryawanStatusModal(${k.id})" style="padding: 4px 10px; font-size: 0.76rem; font-weight: 600;">
-                    Edit Status
-                  </button>
-                  <button class="btn btn-outline btn-sm" onclick="hapusKaryawan(${k.id})" style="padding: 4px 10px; font-size: 0.76rem; color: var(--danger); border-color: #fecaca; margin-left: 4px;">
-                    Hapus
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-// ==========================================================================
-// 4. SKALA & BOBOT ASPEK (ADMIN)
+// 3. SKALA & BOBOT ASPEK (ADMIN)
 // ==========================================================================
 function renderAdminBobotView(db) {
   const b = db.bobotAspek;

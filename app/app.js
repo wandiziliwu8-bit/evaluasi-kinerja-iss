@@ -2812,7 +2812,7 @@ function renderSidebar(role) {
         <span class="item-icon">${NAV_ICONS.periode}</span> <span>Periode Penilaian</span>
       </li>
       <li class="sidebar-item ${db.activeTab === 'spv-finalisasi' ? 'active' : ''}" onclick="switchTab('spv-finalisasi')">
-        <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Tanggapan Karyawan</span>
+        <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Finalisasi</span>
       </li>
       <li class="sidebar-item ${db.activeTab === 'laporan' ? 'active' : ''}" onclick="switchTab('laporan')">
         <span class="item-icon">${NAV_ICONS.laporan}</span> <span>Rekap &amp; Cetak Laporan</span>
@@ -2835,9 +2835,6 @@ function renderSidebar(role) {
       </li>
       <li class="sidebar-item ${db.activeTab === 'admin-periode' ? 'active' : ''}" onclick="switchTab('admin-periode')">
         <span class="item-icon">${NAV_ICONS.periode}</span> <span>Periode Penilaian</span>
-      </li>
-      <li class="sidebar-item ${db.activeTab === 'spv-finalisasi' ? 'active' : ''}" onclick="switchTab('spv-finalisasi')">
-        <span class="item-icon">${NAV_ICONS.finalisasi}</span> <span>Review &amp; Tanggapan Karyawan</span>
       </li>
       <li class="sidebar-item ${db.activeTab === 'laporan' ? 'active' : ''}" onclick="switchTab('laporan')">
         <span class="item-icon">${NAV_ICONS.laporan}</span> <span>Rekap Nilai Karyawan</span>

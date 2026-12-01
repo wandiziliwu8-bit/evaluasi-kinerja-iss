@@ -3961,19 +3961,39 @@ function simpanPenilaian(targetStatus) {
 }
 
 // ==========================================================================
-// 7. REVIEW & FINALISASI (SUPERVISOR)
+// 7. REVIEW & FINALISASI (SUPERVISOR & ADMIN)
 // ==========================================================================
+function handleSelectPeriodeFinalisasi(periodeId) {
+  const db = getDb();
+  db.finalisasiPeriodeId = Number(periodeId);
+  saveLocalDbOnly(db);
+  renderContent();
+  const per = (db.periode || []).find(p => p.id === Number(periodeId));
+  showToast(`Menampilkan data review untuk ${per ? per.nama : ''}`, 'info');
+}
+
 function renderSpvFinalisasiView(db) {
   const currentUser = db.currentUser || {};
   const isSupervisor = (currentUser.role === 'supervisor');
-  const totalFeedback = db.penilaian.filter(p => p.feedbackKaryawan).length;
-  const sortedPenilaian = [...(db.penilaian || [])].sort((a, b) => {
-    const pDiff = (a.periodeId || 0) - (b.periodeId || 0);
-    if (pDiff !== 0) return pDiff;
-    const kA = (db.karyawan || []).find(item => item.id === a.karyawanId) || {};
-    const kB = (db.karyawan || []).find(item => item.id === b.karyawanId) || {};
-    return compareByJabatanDanNama(kA, kB);
-  });
+  const activePeriodeDefault = (db.periode || []).find(p => p.status === 'Aktif') || (db.periode || [])[0] || { id: 1, nama: 'Periode Berjalan' };
+  const currentPeriodeId = Number(db.finalisasiPeriodeId || db.selectedPeriodeId || activePeriodeDefault.id);
+
+  // Tampilkan 1 data penilaian per karyawan sesuai periode yang dipilih (tidak dobel antar periode)
+  const seenKaryawanIds = new Set();
+  const sortedPenilaian = (db.penilaian || [])
+    .filter(p => Number(p.periodeId) === currentPeriodeId)
+    .filter(p => {
+      if (seenKaryawanIds.has(p.karyawanId)) return false;
+      seenKaryawanIds.add(p.karyawanId);
+      return true;
+    })
+    .sort((a, b) => {
+      const kA = (db.karyawan || []).find(item => item.id === a.karyawanId) || {};
+      const kB = (db.karyawan || []).find(item => item.id === b.karyawanId) || {};
+      return compareByJabatanDanNama(kA, kB);
+    });
+
+  const totalFeedback = sortedPenilaian.filter(p => p.feedbackKaryawan).length;
 
   return `
     <div class="page-header">
@@ -3981,9 +4001,19 @@ function renderSpvFinalisasiView(db) {
         <h2>Review &amp; Finalisasi Penilaian</h2>
         <p>Verifikasi nilai kinerja, pantau respon tanggapan karyawan, dan kunci status evaluasi</p>
       </div>
-      <div>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px; background: white; padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 8px;">
+          <label for="finalisasi-select-periode" style="font-size: 0.8rem; font-weight: 700; color: var(--iss-navy); white-space: nowrap;">Pilih Periode:</label>
+          <select id="finalisasi-select-periode" class="form-input" style="width: auto; padding: 4px 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer;" onchange="handleSelectPeriodeFinalisasi(this.value)">
+            ${(db.periode || []).map(per => `
+              <option value="${per.id}" ${per.id === currentPeriodeId ? 'selected' : ''}>
+                ${per.nama} ${per.status === 'Aktif' ? '(Berjalan)' : '(Selesai)'}
+              </option>
+            `).join('')}
+          </select>
+        </div>
         <span class="badge badge-info" style="font-size: 0.8rem; padding: 6px 12px; font-weight: 700;">
-          ${totalFeedback} dari ${db.penilaian.length} Karyawan Telah Merespon
+          ${totalFeedback} dari ${sortedPenilaian.length} Karyawan Telah Merespon
         </span>
       </div>
     </div>
@@ -3992,7 +4022,7 @@ function renderSpvFinalisasiView(db) {
       <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center;">
         <div class="panel-title">Daftar Evaluasi Kinerja &amp; Tanggapan Tim Cleaning Service</div>
         <span class="panel-badge" style="font-weight: 600; color: var(--iss-navy);">
-          Akses: ${currentUser.role === 'admin' ? 'Administrator (Pengawasan)' : 'Supervisor (SAYUTI)'}
+          Akses: ${currentUser.role === 'admin' ? 'Administrator (Pengawasan)' : 'Supervisor (' + escapeHtml(currentUser.nama || 'SAYUTI') + ')'}
         </span>
       </div>
       <div class="table-responsive">
@@ -4011,7 +4041,13 @@ function renderSpvFinalisasiView(db) {
             </tr>
           </thead>
           <tbody>
-            ${sortedPenilaian.map((p, idx) => {
+            ${sortedPenilaian.length === 0 ? `
+              <tr>
+                <td colspan="9" style="text-align: center; padding: 28px; color: var(--text-muted);">
+                  Belum ada data penilaian pada periode yang dipilih.
+                </td>
+              </tr>
+            ` : sortedPenilaian.map((p, idx) => {
               const k = db.karyawan.find(item => item.id === p.karyawanId) || {};
               return `
                 <tr>
@@ -4069,7 +4105,7 @@ function finalisasiSatuPenilaian(id) {
   const p = db.penilaian.find(item => item.id === id);
   if (p) {
     p.status = 'FINAL';
-    p.tglFinalisasi = '2026-10-17 11:30:00';
+    p.tglFinalisasi = new Date().toISOString().replace('T', ' ').substring(0, 19);
     saveDb(db);
     showToast(`Penilaian ID #${id} berhasil di-FINALISASI!`, 'success');
     renderContent();

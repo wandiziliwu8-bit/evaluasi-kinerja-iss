@@ -2253,6 +2253,7 @@ const FIREBASE_TS_ENDPOINT = 'https://evaluasi-karyawan-iss-default-rtdb.asia-so
 let isCloudSyncing = false;
 let localCloudTimestamp = null;
 let pendingCloudSyncPromise = null;
+let activeSyncFromCloudPromise = null;
 
 function updateSyncStatusBadge(status) {
   const badge = document.getElementById('cloud-sync-badge');
@@ -2285,52 +2286,59 @@ function updateSyncStatusBadge(status) {
 
 // 1. Tarik data dari Cloud Firebase
 async function syncFromCloud(silent = false) {
-  if (isCloudSyncing) return;
+  if (isCloudSyncing && activeSyncFromCloudPromise) {
+    return activeSyncFromCloudPromise;
+  }
   isCloudSyncing = true;
   updateSyncStatusBadge('syncing');
 
-  try {
-    const res = await fetch(FIREBASE_DB_ENDPOINT + '?ts=' + Date.now(), {
-      cache: 'no-store'
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const cloudData = await res.json();
+  activeSyncFromCloudPromise = (async () => {
+    try {
+      const res = await fetch(FIREBASE_DB_ENDPOINT + '?ts=' + Date.now(), {
+        cache: 'no-store'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const cloudData = await res.json();
 
-    if (cloudData && cloudData.karyawan && Array.isArray(cloudData.karyawan) && cloudData.penilaian) {
-      const localData = getDb();
-      const currentLoggedInUser = localData.currentUser;
-      const currentActiveRole = localData.activeRole;
-      const currentActiveTab = localData.activeTab;
+      if (cloudData && cloudData.karyawan && Array.isArray(cloudData.karyawan) && cloudData.penilaian) {
+        const localData = getDb();
+        const currentLoggedInUser = localData.currentUser;
+        const currentActiveRole = localData.activeRole;
+        const currentActiveTab = localData.activeTab;
 
-      // Amankan sesi login akun lokal pengguna
-      cloudData.currentUser = currentLoggedInUser;
-      cloudData.activeRole = currentActiveRole;
-      cloudData.activeTab = currentActiveTab;
+        // Amankan sesi login akun lokal pengguna
+        cloudData.currentUser = currentLoggedInUser;
+        cloudData.activeRole = currentActiveRole;
+        cloudData.activeTab = currentActiveTab;
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudData));
-      localCloudTimestamp = cloudData.lastUpdated;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudData));
+        localCloudTimestamp = cloudData.lastUpdated;
 
-      updateSyncStatusBadge('connected');
-      if (!silent) {
-        showToast('Data berhasil disinkronkan dari Cloud Database!', 'success');
-        renderApp();
-      } else {
-        const isUserTyping = document.activeElement && 
-          (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT');
-        if (!isUserTyping) {
+        updateSyncStatusBadge('connected');
+        if (!silent) {
+          showToast('Data berhasil disinkronkan dari Cloud Database!', 'success');
           renderApp();
+        } else {
+          const isUserTyping = document.activeElement &&
+            (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT');
+          if (!isUserTyping) {
+            renderApp();
+          }
         }
       }
+    } catch (err) {
+      console.warn('Sync from cloud notice:', err);
+      updateSyncStatusBadge('offline');
+      if (!silent) {
+        showToast('Koneksi Cloud Database gagal, menggunakan data lokal.', 'warning');
+      }
+    } finally {
+      isCloudSyncing = false;
+      activeSyncFromCloudPromise = null;
     }
-  } catch (err) {
-    console.warn('Sync from cloud notice:', err);
-    updateSyncStatusBadge('offline');
-    if (!silent) {
-      showToast('Koneksi Cloud Database gagal, menggunakan data lokal.', 'warning');
-    }
-  } finally {
-    isCloudSyncing = false;
-  }
+  })();
+
+  return activeSyncFromCloudPromise;
 }
 
 // 2. Kirim perubahan data lokal ke Cloud Firebase
@@ -2364,7 +2372,7 @@ async function syncToCloud(db) {
 
 // 3. Pengecekan perubahan berkala (Polling sangat ringan ~50 bytes per cek)
 async function checkCloudUpdates() {
-  if (isCloudSyncing) return;
+  if (isCloudSyncing || pendingCloudSyncPromise) return;
   try {
     const res = await fetch(FIREBASE_TS_ENDPOINT + '?ts=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) return;
@@ -2389,6 +2397,9 @@ async function syncBeforeLogin() {
     if (pendingCloudSyncPromise) {
       await Promise.race([pendingCloudSyncPromise, new Promise(r => setTimeout(r, 2500))]);
       return;
+    }
+    if (activeSyncFromCloudPromise) {
+      await Promise.race([activeSyncFromCloudPromise, new Promise(r => setTimeout(r, 2500))]);
     }
     await Promise.race([
       (async () => {
@@ -2684,38 +2695,31 @@ async function handleLogin(e) {
     }
   }
 
-  // 4. Fallback pencarian berdasarkan nama untuk Supervisor
+  // 4. Fallback pencarian berdasarkan nama lengkap atau kata utuh untuk Supervisor
   if (!matchedUser && (!selectedRole || selectedRole === 'supervisor')) {
-    let spv = db.users.find(x => {
+    const spv = db.users.find(x => {
       if (x.role !== 'supervisor' || !x.nama) return false;
-      const words = x.nama.toLowerCase().split(/\s+/);
-      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+      const words = x.nama.toLowerCase().trim().split(/\s+/);
+      return x.nama.toLowerCase().trim() === inputVal || words.includes(inputVal);
     });
-    if (!spv) {
-      spv = db.users.find(x => x.role === 'supervisor' && x.nama && x.nama.toLowerCase().includes(inputVal));
-    }
     if (spv) {
       matchedUser = spv;
       expectedPassword = spv.password || spv.nik;
     }
   }
 
-  // 5. Fallback pencarian berdasarkan nama untuk Karyawan / Cleaner
+  // 5. Fallback pencarian berdasarkan nama lengkap atau kata utuh untuk Cleaner (tanpa partial substring)
   if (!matchedUser && (!selectedRole || selectedRole === 'karyawan')) {
     let uByName = db.users.find(x => {
       if (x.role !== 'karyawan' || !x.nama) return false;
-      const words = x.nama.toLowerCase().split(/\s+/);
-      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+      const words = x.nama.toLowerCase().trim().split(/\s+/);
+      return x.nama.toLowerCase().trim() === inputVal || words.includes(inputVal);
     });
     let kByName = db.karyawan.find(x => {
       if (!x.nama) return false;
-      const words = x.nama.toLowerCase().split(/\s+/);
-      return words.includes(inputVal) || x.nama.toLowerCase() === inputVal;
+      const words = x.nama.toLowerCase().trim().split(/\s+/);
+      return x.nama.toLowerCase().trim() === inputVal || words.includes(inputVal);
     });
-    if (!uByName && !kByName) {
-      uByName = db.users.find(x => x.role === 'karyawan' && x.nama && x.nama.toLowerCase().includes(inputVal));
-      kByName = db.karyawan.find(x => x.nama && x.nama.toLowerCase().includes(inputVal));
-    }
     if (uByName || kByName) {
       if (uByName && !kByName) kByName = findLinkedKaryawan(db, uByName);
       if (kByName && !uByName) {
@@ -3528,7 +3532,10 @@ function renderAdminUsersView(db) {
                   </span>
                 </td>
                 <td>
-                  <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem;">••••••••</code>
+                  <span style="display:inline-flex; align-items:center; gap:6px;">
+                    <code id="pw-mask-${u.id}" data-shown="0" data-pw="${escapeHtml(u.password || u.nik || '')}" style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem;">••••••••</code>
+                    <button type="button" onclick="toggleTablePasswordMask(${u.id})" title="Lihat / Sembunyikan Sandi" style="border:none; background:none; color:var(--iss-navy); font-size:0.72rem; font-weight:600; cursor:pointer; padding:0;">Lihat</button>
+                  </span>
                 </td>
                 <td style="text-align: center; white-space: nowrap;">
                   <button class="btn btn-outline btn-sm" onclick="openEditUserModal(${u.id})" title="Edit Data & Status Pengguna" style="padding: 4px 8px; font-size: 0.76rem; font-weight: 600;">
@@ -4271,7 +4278,7 @@ function renderLaporanView(db) {
                     <td style="text-align: center;">${idx + 1}</td>
                     <td><code>${k.nik}</code></td>
                     <td><strong>${k.nama}</strong></td>
-                    <td>${k.jabatan || 'Cleaner CS'}</td>
+                    <td>${k.jabatan || 'Cleaner'}</td>
                     <td style="text-align: center;">${p.skorDisiplin}</td>
                     <td style="text-align: center;">${p.skorKualitas}</td>
                     <td style="text-align: center;">${p.skorTanggungJawab}</td>
@@ -4288,7 +4295,7 @@ function renderLaporanView(db) {
                     <td style="text-align: center;">${idx + 1}</td>
                     <td><code>${k.nik}</code></td>
                     <td><strong>${k.nama}</strong></td>
-                    <td>${k.jabatan || 'Cleaner CS'}</td>
+                    <td>${k.jabatan || 'Cleaner'}</td>
                     <td style="text-align: center; color:var(--text-dim)">-</td>
                     <td style="text-align: center; color:var(--text-dim)">-</td>
                     <td style="text-align: center; color:var(--text-dim)">-</td>
@@ -4896,6 +4903,22 @@ function saveAddUser() {
   renderContent();
 }
 
+function toggleTablePasswordMask(userId) {
+  const el = document.getElementById('pw-mask-' + userId);
+  if (!el) return;
+  const shown = el.getAttribute('data-shown') === '1';
+  const btn = el.nextElementSibling;
+  if (shown) {
+    el.innerText = '••••••••';
+    el.setAttribute('data-shown', '0');
+    if (btn) btn.innerText = 'Lihat';
+  } else {
+    el.innerText = el.getAttribute('data-pw') || '-';
+    el.setAttribute('data-shown', '1');
+    if (btn) btn.innerText = 'Tutup';
+  }
+}
+
 function openEditUserModal(userId) {
   const db = getDb();
   const u = db.users.find(x => x.id === userId);
@@ -4909,6 +4932,10 @@ function openEditUserModal(userId) {
     document.getElementById('edit-user-role').value = u.role;
     document.getElementById('edit-user-status').value = u.status || 'Tetap';
     document.getElementById('edit-user-password').value = '';
+    const hintEl = document.getElementById('edit-user-current-pass-hint');
+    if (hintEl) {
+      hintEl.innerHTML = `Kata sandi aktif saat ini: <code>${escapeHtml(u.password || u.nik || '-')}</code> (isi kolom di atas jika ingin menggantinya).`;
+    }
     modal.classList.add('active');
   }
 }
@@ -5253,7 +5280,7 @@ function eksporLaporanExcel() {
           idx + 1,
           k.nik,
           k.nama,
-          k.jabatan || 'Cleaner CS',
+          k.jabatan || 'Cleaner',
           p.skorDisiplin,
           p.skorKualitas,
           p.skorTanggungJawab,
@@ -5268,7 +5295,7 @@ function eksporLaporanExcel() {
           idx + 1,
           k.nik,
           k.nama,
-          k.jabatan || 'Cleaner CS',
+          k.jabatan || 'Cleaner',
           '-',
           '-',
           '-',
@@ -5326,9 +5353,9 @@ function eksporLaporanExcel() {
   getSortedKaryawan(db).forEach((k, idx) => {
     const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
     if (p) {
-      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner CS'}",${p.skorDisiplin},${p.skorKualitas},${p.skorTanggungJawab},${p.skorKerjasama},"${p.nilaiAkhir.toFixed(2)}","${p.grade}","${p.kategori}","${p.status}"\n`;
+      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner'}",${p.skorDisiplin},${p.skorKualitas},${p.skorTanggungJawab},${p.skorKerjasama},"${p.nilaiAkhir.toFixed(2)}","${p.grade}","${p.kategori}","${p.status}"\n`;
     } else {
-      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner CS'}","-","-","-","-","-","-","Belum Dinilai","DRAFT"\n`;
+      csvContent += `${idx + 1},"${k.nik}","${k.nama}","${k.jabatan || 'Cleaner'}","-","-","-","-","-","-","Belum Dinilai","DRAFT"\n`;
     }
   });
 
@@ -5360,7 +5387,7 @@ function eksporLaporanWord() {
           <td style="text-align:center; padding:5px;">${idx + 1}</td>
           <td style="padding:5px;">${k.nik}</td>
           <td style="padding:5px; font-weight:bold;">${k.nama}</td>
-          <td style="padding:5px;">${k.jabatan || 'Cleaner CS'}</td>
+          <td style="padding:5px;">${k.jabatan || 'Cleaner'}</td>
           <td style="text-align:center; padding:5px;">${p.skorDisiplin}</td>
           <td style="text-align:center; padding:5px;">${p.skorKualitas}</td>
           <td style="text-align:center; padding:5px;">${p.skorTanggungJawab}</td>
@@ -5377,7 +5404,7 @@ function eksporLaporanWord() {
           <td style="text-align:center; padding:5px;">${idx + 1}</td>
           <td style="padding:5px;">${k.nik}</td>
           <td style="padding:5px; font-weight:bold;">${k.nama}</td>
-          <td style="padding:5px;">${k.jabatan || 'Cleaner CS'}</td>
+          <td style="padding:5px;">${k.jabatan || 'Cleaner'}</td>
           <td style="text-align:center; padding:5px;">-</td>
           <td style="text-align:center; padding:5px;">-</td>
           <td style="text-align:center; padding:5px;">-</td>

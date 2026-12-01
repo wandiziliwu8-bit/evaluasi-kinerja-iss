@@ -278,12 +278,12 @@
 
         <div class="form-group">
           <label class="form-label" for="edit-user-nama">Nama Lengkap Pengguna</label>
-          <input type="text" id="edit-user-nama" class="form-input" placeholder="Masukkan nama lengkap" required>
+          <input type="text" id="edit-user-nama" class="form-input" placeholder="Masukkan nama lengkap" autocomplete="off" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="edit-user-nik">Username / Nomor Induk Karyawan (NIK)</label>
-          <input type="text" id="edit-user-nik" class="form-input" placeholder="Contoh: R1634454 atau admin" required>
+          <input type="text" id="edit-user-nik" class="form-input" placeholder="Contoh: R1634454 atau admin" autocomplete="off" required>
         </div>
 
         <div class="form-group">
@@ -305,8 +305,8 @@
 
         <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="edit-user-password">Ubah Kata Sandi (Opsional)</label>
-          <input type="text" id="edit-user-password" class="form-input" placeholder="Biarkan kosong jika tidak ingin mengubah sandi">
-          <small style="color: var(--text-muted); font-size: 0.75rem; margin-top: 4px; display: block;">
+          <input type="text" id="edit-user-password" class="form-input" placeholder="Biarkan kosong jika tidak ingin mengubah sandi" autocomplete="new-password">
+          <small id="edit-user-current-pass-hint" style="color: var(--text-muted); font-size: 0.75rem; margin-top: 4px; display: block;">
             Admin dapat langsung menetapkan kata sandi baru untuk akun ini di sini.
           </small>
         </div>
@@ -328,12 +328,12 @@
       <div class="modal-body">
         <div class="form-group">
           <label class="form-label" for="add-user-nama">Nama Lengkap Pengguna</label>
-          <input type="text" id="add-user-nama" class="form-input" placeholder="Masukkan nama lengkap" required>
+          <input type="text" id="add-user-nama" class="form-input" placeholder="Masukkan nama lengkap" autocomplete="off" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="add-user-nik">Username / NIK Akun</label>
-          <input type="text" id="add-user-nik" class="form-input" placeholder="Masukkan NIK atau Username" required>
+          <input type="text" id="add-user-nik" class="form-input" placeholder="Masukkan NIK atau Username" autocomplete="off" required>
         </div>
 
         <div class="form-group">
@@ -355,7 +355,7 @@
 
         <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="add-user-password">Kata Sandi Awal</label>
-          <input type="text" id="add-user-password" class="form-input" placeholder="Default: Sesuai Username / NIK">
+          <input type="text" id="add-user-password" class="form-input" placeholder="Default: Sesuai Username / NIK" autocomplete="new-password">
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 12px;">

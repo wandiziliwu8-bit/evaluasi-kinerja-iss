@@ -4170,16 +4170,6 @@ function renderLaporanView(db) {
               </div>
             </button>
 
-            <button type="button" class="export-dropdown-item" onclick="executeExport('word')">
-              <span class="icon-wrap" style="color: #1D4ED8; background: #dbeafe;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-              </span>
-              <div style="text-align: left;">
-                <div style="font-weight: 700; font-size: 0.85rem; color: #0F172A;">Dokumen Word (.doc)</div>
-                <div style="font-size: 0.72rem; color: #64748B;">Dokumen Microsoft Word</div>
-              </div>
-            </button>
-
             <button type="button" class="export-dropdown-item" onclick="executeExport('gambar')">
               <span class="icon-wrap" style="color: #7C3AED; background: #f3e8ff;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
@@ -5346,140 +5336,6 @@ function eksporLaporanExcel() {
   showToast('Laporan berhasil diunduh dalam format Spreadsheet (.csv)!', 'success');
 }
 
-
-function eksporLaporanWord() {
-  const db = getDb();
-  const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
-  const activePeriode = db.periode.find(p => p.id === currentLaporanPeriodeId) || db.periode[0] || { nama: 'Periode Berjalan', kode: 'PER-2026-10' };
-  const tglCetak = formatTanggalSekarangIndo();
-  
-  let rowsHtml = '';
-  getSortedKaryawan(db).forEach((k, idx) => {
-    const p = db.penilaian.find(item => item.karyawanId === k.id && item.periodeId === currentLaporanPeriodeId);
-    if (p) {
-      rowsHtml += `
-        <tr>
-          <td style="text-align:center; padding:5px;">${idx + 1}</td>
-          <td style="padding:5px;">${k.nik}</td>
-          <td style="padding:5px; font-weight:bold;">${k.nama}</td>
-          <td style="padding:5px;">${k.jabatan || 'Cleaner'}</td>
-          <td style="text-align:center; padding:5px;">${p.skorDisiplin}</td>
-          <td style="text-align:center; padding:5px;">${p.skorKualitas}</td>
-          <td style="text-align:center; padding:5px;">${p.skorTanggungJawab}</td>
-          <td style="text-align:center; padding:5px;">${p.skorKerjasama}</td>
-          <td style="text-align:center; font-weight:bold; padding:5px;">${p.nilaiAkhir.toFixed(2)}</td>
-          <td style="text-align:center; font-weight:bold; padding:5px;">${p.grade}</td>
-          <td style="padding:5px;">${p.kategori}</td>
-          <td style="text-align:center; padding:5px;">${p.status}</td>
-        </tr>
-      `;
-    } else {
-      rowsHtml += `
-        <tr>
-          <td style="text-align:center; padding:5px;">${idx + 1}</td>
-          <td style="padding:5px;">${k.nik}</td>
-          <td style="padding:5px; font-weight:bold;">${k.nama}</td>
-          <td style="padding:5px;">${k.jabatan || 'Cleaner'}</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="text-align:center; padding:5px;">-</td>
-          <td style="padding:5px;">Belum Dinilai</td>
-          <td style="text-align:center; padding:5px;">DRAFT</td>
-        </tr>
-      `;
-    }
-  });
-
-  const wordContent = `
-    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-    <head>
-      <meta charset="utf-8">
-      <title>Laporan Rekapitulasi Penilaian Kinerja PT ISS Indonesia</title>
-      <style>
-        body { font-family: Arial, sans-serif; font-size: 10pt; color: #0F172A; margin: 20px; }
-        .header { text-align: center; border-bottom: 2px solid #00004C; padding-bottom: 10px; margin-bottom: 16px; }
-        .header h1 { font-size: 15pt; margin: 0; color: #00004C; }
-        .header h2 { font-size: 11pt; margin: 4px 0; color: #003399; }
-        .header p { font-size: 9pt; margin: 0; color: #475569; }
-        table { width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 14px; }
-        th { background-color: #E2E8F0; color: #00004C; border: 1px solid #334155; padding: 6px; text-align: center; font-weight: bold; }
-        td { border: 1px solid #334155; }
-        .signatures { margin-top: 40px; width: 100%; }
-        .sign-table { width: 100%; border: none; }
-        .sign-table td { border: none; text-align: center; width: 50%; font-size: 9pt; }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <h1>PT ISS INDONESIA</h1>
-        <h2>REKAPITULASI EVALUASI PENILAIAN KINERJA KARYAWAN CLEANING SERVICE</h2>
-        <p>Unit Penempatan: Gedung Pemerintah Kota Tangerang Selatan (PEMDA Tangsel)</p>
-      </div>
-      <table style="border:none; margin-bottom:10px;">
-        <tr style="border:none;">
-          <td style="border:none; width:60%;">Periode Penilaian: <strong>${activePeriode.nama} (${activePeriode.kode})</strong></td>
-          <td style="border:none; width:40%; text-align:right;">Tanggal Cetak: <strong>${tglCetak}</strong></td>
-        </tr>
-        <tr style="border:none;">
-          <td style="border:none;">Total Personil: <strong>${db.karyawan.length} Karyawan CS</strong></td>
-          <td style="border:none; text-align:right;">Unit Kerja: <strong>PEMDA Tangerang Selatan</strong></td>
-        </tr>
-      </table>
-      <table>
-        <thead>
-          <tr>
-            <th style="width:30px;">NO</th>
-            <th style="width:80px;">NIK ISS</th>
-            <th>NAMA KARYAWAN</th>
-            <th style="width:80px;">JABATAN</th>
-            <th style="width:55px;">DISIPLIN</th>
-            <th style="width:55px;">KUALITAS</th>
-            <th style="width:55px;">TGG JWB</th>
-            <th style="width:55px;">KERJASAMA</th>
-            <th style="width:65px;">NILAI AKHIR</th>
-            <th style="width:45px;">GRADE</th>
-            <th style="width:85px;">KATEGORI</th>
-            <th style="width:55px;">STATUS</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table>
-      <div class="signatures">
-        <table class="sign-table">
-          <tr>
-            <td>
-              Mengetahui,<br><strong>Operation Manager ISS</strong><br><br><br><br>
-              <u>( ......................................... )</u><br>NIP. ___________________
-            </td>
-            <td>
-              Tangerang Selatan, ${tglCetak}<br><strong>Service Supervisor (SPV)</strong><br><br><br><br>
-              <u><strong>SAYUTI</strong></u><br>NIK ISS. 51200
-            </td>
-          </tr>
-        </table>
-      </div>
-    </body>
-    </html>
-  `;
-
-  const blob = new Blob(['\uFEFF' + wordContent], { type: 'application/msword;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const safeName = 'Laporan_Evaluasi_Kinerja_ISS_' + activePeriode.nama.replace(/[^a-zA-Z0-9]/g, '_');
-  a.href = url;
-  a.download = safeName + '.doc';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Laporan berhasil diekspor ke format Dokumen Word (.doc)', 'success');
-}
-
 function eksporLaporanGambar() {
   const db = getDb();
   const currentLaporanPeriodeId = Number(db.laporanPeriodeId || db.selectedPeriodeId || (db.periode[0] ? db.periode[0].id : 1));
@@ -5649,8 +5505,6 @@ function executeExport(type) {
     cetakLaporanPdf();
   } else if (type === 'excel') {
     eksporLaporanExcel();
-  } else if (type === 'word') {
-    eksporLaporanWord();
   } else if (type === 'gambar') {
     eksporLaporanGambar();
   }
